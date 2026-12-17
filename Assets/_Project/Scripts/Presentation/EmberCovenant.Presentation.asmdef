@@ -1,0 +1,17 @@
+{
+    "name": "EmberCovenant.Presentation",
+    "rootNamespace": "EmberCovenant.Presentation",
+    "references": [
+        "EmberCovenant.Combat",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

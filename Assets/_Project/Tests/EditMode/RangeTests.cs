@@ -61,5 +61,20 @@ namespace EmberCovenant.Combat.Tests
             Assert.IsFalse(b.IsValidTarget(corvin, b.Ability("mace"), wren.Position));
             Assert.IsFalse(b.IsValidTarget(corvin, b.Ability("rekindle"), wren.Position)); // not an ember
         }
+
+        [Test]
+        public void CheckRange_SaysWhyATileIsBlocked()
+        {
+            var map = BattleMap.FromRows(new[] { "0000", "0000", "3000" }, new[] { "..r.", "....", "...." });
+            var maren = Hero(0, "mage", 0, 0);
+            var wren = Hero(1, "warrior", 0, 1);
+            var b = Make(map, maren, wren);
+            var bolt = b.Ability("firebolt"); // 2-5, line of sight
+            Assert.AreEqual(RangeCheck.OutOfReach, b.CheckRange(maren, bolt, new GridPos(1, 0)));
+            Assert.AreEqual(RangeCheck.Rock, b.CheckRange(maren, bolt, new GridPos(2, 0)));
+            Assert.AreEqual(RangeCheck.NoLineOfSight, b.CheckRange(maren, bolt, new GridPos(3, 0)));
+            Assert.AreEqual(RangeCheck.InRange, b.CheckRange(maren, bolt, new GridPos(3, 1)));
+            Assert.AreEqual(RangeCheck.TooSteep, b.CheckRange(wren, b.Ability("strike"), new GridPos(0, 2)));
+        }
     }
 }
