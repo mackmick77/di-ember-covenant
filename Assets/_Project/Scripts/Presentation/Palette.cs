@@ -19,6 +19,8 @@ namespace EmberCovenant.Presentation
 
         public static readonly Color MoveHighlight = Hex("#4aa3ff");
         public static readonly Color TargetHighlight = Hex("#ff9a3d");
+        public static readonly Color RangeHighlight = Hex("#a8dcff");
+        public static readonly Color BlockedHighlight = Hex("#3a2448");
         public static readonly Color AreaHighlight = Hex("#ff4f3a");
         public static readonly Color FacingHighlight = Hex("#ffd25a");
         public static readonly Color ActiveHighlight = Hex("#ffd25a");

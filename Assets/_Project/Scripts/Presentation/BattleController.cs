@@ -36,6 +36,8 @@ namespace EmberCovenant.Presentation
         private readonly Dictionary<BattleUnit, UnitView> _views = new Dictionary<BattleUnit, UnitView>();
         private readonly List<string> _log = new List<string>();
         private readonly List<GridPos> _validTargets = new List<GridPos>();
+        private readonly List<GridPos> _rangeTiles = new List<GridPos>();
+        private readonly List<GridPos> _blockedTiles = new List<GridPos>();
         private BoardView _board;
         private Transform _unitRoot;
         private BattleCamera _camera;
@@ -284,6 +286,8 @@ namespace EmberCovenant.Presentation
             SelectedTarget = null;
             Reach = mode == PlayerMode.Move ? Turn.ReachableTiles() : null;
             _validTargets.Clear();
+            _rangeTiles.Clear();
+            _blockedTiles.Clear();
             if (mode == PlayerMode.Target)
             {
                 var ab = Battle.Ability(abilityId);
@@ -291,6 +295,9 @@ namespace EmberCovenant.Presentation
                     for (int y = 0; y < Battle.Map.Height; y++)
                     {
                         var p = new GridPos(x, y);
+                        var check = Battle.CheckRange(Active, ab, p);
+                        if (check == RangeCheck.InRange) _rangeTiles.Add(p);
+                        else if (check != RangeCheck.OutOfReach) _blockedTiles.Add(p);
                         if (Battle.IsValidTarget(Active, ab, p)) _validTargets.Add(p);
                     }
             }
@@ -496,7 +503,10 @@ namespace EmberCovenant.Presentation
                         _board.Highlight(p, Palette.MoveHighlight, p == Hover ? 0.85f : 0.55f);
                     break;
                 case PlayerMode.Target:
-                    foreach (var p in _validTargets) _board.Highlight(p, Palette.TargetHighlight, 0.5f);
+                    // Whole range in pale blue, blocked tiles in dark purple, valid targets in orange.
+                    foreach (var p in _rangeTiles) _board.Highlight(p, Palette.RangeHighlight, 0.4f);
+                    foreach (var p in _blockedTiles) _board.Highlight(p, Palette.BlockedHighlight, 0.55f);
+                    foreach (var p in _validTargets) _board.Highlight(p, Palette.TargetHighlight, 0.7f);
                     var focus = PreviewTile;
                     if (focus.HasValue)
                         foreach (var p in Battle.AreaOf(Active, Battle.Ability(SelectedAbility), focus.Value))
@@ -512,6 +522,30 @@ namespace EmberCovenant.Presentation
         /// <summary>The tile the attack preview describes: the selected target, else a valid hovered tile.</summary>
         public GridPos? PreviewTile =>
             SelectedTarget ?? (Hover.HasValue && _validTargets.Contains(Hover.Value) ? Hover : null);
+
+        /// <summary>
+        /// Why the hovered tile can't be targeted in <see cref="PlayerMode.Target"/>, or null when
+        /// it can (or nothing is hovered).
+        /// </summary>
+        public string HoverBlockReason()
+        {
+            if (Mode != PlayerMode.Target || !Hover.HasValue || _validTargets.Contains(Hover.Value)) return null;
+            var ab = Battle.Ability(SelectedAbility);
+            switch (Battle.CheckRange(Active, ab, Hover.Value))
+            {
+                case RangeCheck.OutOfReach: return "Out of range.";
+                case RangeCheck.TooSteep: return "Too far up or down for a melee attack (more than 2 levels).";
+                case RangeCheck.Rock: return "Rocks can't be targeted.";
+                case RangeCheck.NoLineOfSight: return "In range, but rocks or high ground block the line of sight.";
+            }
+            switch (ab.Target)
+            {
+                case TargetKind.Foe: return "In range, but there is no enemy there.";
+                case TargetKind.Ally: return "In range, but there is no ally there.";
+                case TargetKind.Ember: return "In range, but there is no ember there.";
+                default: return "Not a valid target.";
+            }
+        }
 
         private void AddLog(string line)
         {

@@ -31,6 +31,18 @@ namespace EmberCovenant.Presentation
         public static string Direction(AttackDirection d) =>
             d == AttackDirection.Back ? "from behind" : d == AttackDirection.Side ? "from the side" : "";
 
+        /// <summary>"range 2-5", "range 1", "self", with "+height" for ranged weapons.</summary>
+        public static string Range(AbilityDefinition ab)
+        {
+            if (ab.Target == TargetKind.Self) return "self";
+            string r = ab.MinRange == ab.MaxRange ? $"range {ab.MaxRange}" : $"range {ab.MinRange}-{ab.MaxRange}";
+            if (ab.IsRangedWeapon) r += " (+1 per level of high ground)";
+            if (ab.NeedsLineOfSight) r += ", needs line of sight";
+            if (ab.Shape == AreaShape.Plus) r += ", hits a + shape";
+            if (ab.Shape == AreaShape.AroundUser) r += ", hits all around you";
+            return r;
+        }
+
         /// <summary>One battle log line for an event caused by <paramref name="result"/>'s user.</summary>
         public static string Describe(ActionResult result, CombatEvent e)
         {

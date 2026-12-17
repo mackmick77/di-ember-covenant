@@ -4,6 +4,20 @@ using System.Linq;
 
 namespace EmberCovenant.Combat
 {
+    /// <summary>The result of <see cref="Battle.CheckRange"/>.</summary>
+    public enum RangeCheck
+    {
+        InRange,
+        /// <summary>Closer than the minimum or farther than the maximum range.</summary>
+        OutOfReach,
+        /// <summary>Melee can't reach more than 2 height levels up or down.</summary>
+        TooSteep,
+        /// <summary>Rocks can't be targeted.</summary>
+        Rock,
+        /// <summary>Within distance, but rocks or higher ground block the line.</summary>
+        NoLineOfSight,
+    }
+
     public enum BattleOutcome
     {
         InProgress,
@@ -158,16 +172,25 @@ namespace EmberCovenant.Combat
 
         // ---------- targeting ----------
 
-        public bool InRange(BattleUnit u, AbilityDefinition ab, GridPos target)
+        public bool InRange(BattleUnit u, AbilityDefinition ab, GridPos target) =>
+            CheckRange(u, ab, target) == RangeCheck.InRange;
+
+        /// <summary>
+        /// Whether <paramref name="target"/> is in range of <paramref name="ab"/> from where
+        /// <paramref name="u"/> stands, and if not, why. The UI uses this to show the whole range
+        /// and to explain blocked tiles.
+        /// </summary>
+        public RangeCheck CheckRange(BattleUnit u, AbilityDefinition ab, GridPos target)
         {
-            if (!Map.InBounds(target)) return false;
+            if (!Map.InBounds(target)) return RangeCheck.OutOfReach;
             int dist = u.Position.ManhattanTo(target);
             int dh = Map.HeightAt(u.Position) - Map.HeightAt(target);
             int max = ab.MaxRange + (ab.IsRangedWeapon ? Math.Max(0, dh) : 0);
-            if (dist < ab.MinRange || dist > max) return false;
-            if (ab.IsMelee && Math.Abs(dh) > 2) return false;
-            if (ab.NeedsLineOfSight && dist > 1 && !Map.HasLineOfSight(u.Position, target)) return false;
-            return Map.TerrainAt(target) != Terrain.Rock;
+            if (dist < ab.MinRange || dist > max) return RangeCheck.OutOfReach;
+            if (ab.IsMelee && Math.Abs(dh) > 2) return RangeCheck.TooSteep;
+            if (Map.TerrainAt(target) == Terrain.Rock) return RangeCheck.Rock;
+            if (ab.NeedsLineOfSight && dist > 1 && !Map.HasLineOfSight(u.Position, target)) return RangeCheck.NoLineOfSight;
+            return RangeCheck.InRange;
         }
 
         public bool CanUse(BattleUnit u, AbilityDefinition ab)

@@ -287,6 +287,7 @@ namespace EmberCovenant.Presentation
                 if (ab.ItemId != null)
                     label.Append($"  x{(_ctl.Battle.Bag.TryGetValue(ab.ItemId, out var n) ? n : 0)}");
                 if (ab.Delay > 0) label.Append($"  (+{ab.Delay} delay)");
+                label.Append($"\n<size=11><color=#aab4c4>{BattleText.Range(ab)}</color></size>");
                 GUI.enabled = _ctl.CanChoose(id);
                 if (GUILayout.Button(label.ToString(), _button)) _ctl.SetMode(PlayerMode.Target, id);
                 GUI.enabled = true;
@@ -299,9 +300,15 @@ namespace EmberCovenant.Presentation
             var battle = _ctl.Battle;
             var ab = battle.Ability(_ctl.SelectedAbility);
             GUILayout.Label(ab.Name + (ab.Delay > 0 ? $"   <color=#ffd25a>+{ab.Delay} delay</color>" : ""), _title);
+            GUILayout.Label(BattleText.Range(ab), _small);
+            if (ab.Target != TargetKind.Self)
+                GUILayout.Label("<color=#a8dcff>Pale blue</color>: in range   <color=#ff9a3d>Orange</color>: valid target   " +
+                                "<color=#b08cc8>Dark purple</color>: blocked (line of sight or height)", _small);
             var t = _ctl.PreviewTile;
             if (!t.HasValue)
             {
+                var reason = _ctl.HoverBlockReason();
+                if (reason != null) GUILayout.Label($"<color=#ff9a8a>{reason}</color>", _text);
                 GUILayout.Label(_ctl.HasValidTargets
                     ? "Pick a target in the bright orange area."
                     : "No valid targets in range from here. Move closer or pick another action.", _hint);
