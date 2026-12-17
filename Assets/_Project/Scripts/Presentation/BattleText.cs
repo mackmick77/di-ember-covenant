@@ -31,11 +31,16 @@ namespace EmberCovenant.Presentation
         public static string Direction(AttackDirection d) =>
             d == AttackDirection.Back ? "from behind" : d == AttackDirection.Side ? "from the side" : "";
 
-        /// <summary>"range 2-5", "range 1", "self", with "+height" for ranged weapons.</summary>
-        public static string Range(AbilityDefinition ab)
+        /// <summary>
+        /// "range 2-5", "range 1", "self", with "+height" for ranged weapons. Pass the unit's max range
+        /// (<see cref="Battle.MaxRangeFor"/>) so talent range bonuses show.
+        /// </summary>
+        public static string Range(AbilityDefinition ab, int? maxRange = null)
         {
             if (ab.Target == TargetKind.Self) return "self";
-            string r = ab.MinRange == ab.MaxRange ? $"range {ab.MaxRange}" : $"range {ab.MinRange}-{ab.MaxRange}";
+            int max = maxRange ?? ab.MaxRange;
+            string r = ab.MinRange == max ? $"range {max}" : $"range {ab.MinRange}-{max}";
+            if (max > ab.MaxRange) r += $" (+{max - ab.MaxRange} talent)";
             if (ab.IsRangedWeapon) r += " (+1 per level of high ground)";
             if (ab.NeedsLineOfSight) r += ", needs line of sight";
             if (ab.Shape == AreaShape.Plus) r += ", hits a + shape";
@@ -69,6 +74,10 @@ namespace EmberCovenant.Presentation
                     return $"{e.Source?.Name}'s counter misses {e.Unit.Name}.";
                 case CombatEventType.Burned:
                     return $"{e.Unit.Name} is burned by the ember vent for {e.Amount}.";
+                case CombatEventType.Chilled:
+                    return $"{e.Unit.Name} is chilled and loses {e.Amount} CT.";
+                case CombatEventType.Rushed:
+                    return $"{e.Unit.Name}'s Bloodrush gives back {e.Amount} CT.";
                 default:
                     return e.ToString();
             }

@@ -28,23 +28,40 @@ namespace EmberCovenant.Combat.Content
             ".....gg..ww.", "....rg....ww", "...........w", "............",
         };
 
-        /// <summary>A fresh Skirmish at Saltmarsh Ford: 4 heroes against 5 Ashborne.</summary>
-        public static Battle SaltmarshFord()
+        /// <summary>The 4 prototype heroes: save id, name, class and where they start at Saltmarsh Ford.</summary>
+        public static readonly (string id, string name, string classId, GridPos start, Facing facing)[] StartingHeroes =
+        {
+            ("wren", "Wren", "warrior", new GridPos(4, 8), Facing.North),
+            ("corvin", "Corvin", "priest", new GridPos(2, 10), Facing.North),
+            ("maren", "Maren", "mage", new GridPos(1, 8), Facing.East),
+            ("sable", "Sable", "rogue", new GridPos(6, 10), Facing.East),
+        };
+
+        /// <summary>
+        /// A fresh Skirmish at Saltmarsh Ford: 4 heroes against 5 Ashborne. Pass the saved party to
+        /// field the heroes with their levels and talents; without one they fight at level 1.
+        /// </summary>
+        public static Battle SaltmarshFord(Progression.PartyProgress party = null)
         {
             var map = BattleMap.FromRows(SaltmarshHeights, SaltmarshTerrain);
             var c = Classes;
-            var units = new List<BattleUnit>
+            var units = new List<BattleUnit>();
+            for (int i = 0; i < StartingHeroes.Length; i++)
             {
-                new BattleUnit(0, "Wren", Team.Heroes, c["warrior"], new GridPos(4, 8), Facing.North),
-                new BattleUnit(1, "Corvin", Team.Heroes, c["priest"], new GridPos(2, 10), Facing.North),
-                new BattleUnit(2, "Maren", Team.Heroes, c["mage"], new GridPos(1, 8), Facing.East),
-                new BattleUnit(3, "Sable", Team.Heroes, c["rogue"], new GridPos(6, 10), Facing.East),
+                var (id, name, classId, start, facing) = StartingHeroes[i];
+                var record = party?.Find(id);
+                units.Add(record != null
+                    ? Progression.HeroFactory.Create(record, i, Team.Heroes, start, facing)
+                    : new BattleUnit(i, name, Team.Heroes, c[classId], start, facing) { HeroId = id });
+            }
+            units.AddRange(new[]
+            {
                 new BattleUnit(4, "Ash Brute", Team.Enemies, c["brute"], new GridPos(9, 2), Facing.South),
                 new BattleUnit(5, "Ash Husk", Team.Enemies, c["husk"], new GridPos(7, 3), Facing.West),
                 new BattleUnit(6, "Cinder Hound", Team.Enemies, c["hound"], new GridPos(5, 1), Facing.South),
                 new BattleUnit(7, "Ash Archer", Team.Enemies, c["archer"], new GridPos(10, 1), Facing.West),
                 new BattleUnit(8, "Ember Wisp", Team.Enemies, c["wisp"], new GridPos(8, 4), Facing.West),
-            };
+            });
             var bag = new Dictionary<string, int> { [KindlingDraught] = 2, [HealingTonic] = 2 };
             return new Battle(map, units, Abilities, bag);
         }
@@ -80,6 +97,11 @@ namespace EmberCovenant.Combat.Content
             };
             var d = new Dictionary<string, ClassDefinition>();
             foreach (var cls in list) d[cls.Id] = cls;
+            // Growth per character level: HP, EP, Str, Int, Spi, Tou, Agi. Placeholders.
+            d["warrior"].Growth = new UnitStats(9, 2, 2, 0, 1, 2, 1);
+            d["priest"].Growth = new UnitStats(6, 4, 1, 1, 2, 1, 1);
+            d["mage"].Growth = new UnitStats(5, 5, 0, 2, 1, 1, 1);
+            d["rogue"].Growth = new UnitStats(6, 2, 1, 0, 1, 1, 2);
             d["warrior"].CountersMelee = true;
             d["brute"].CountersMelee = true;
             d["rogue"].IgnoresZoneOfControl = true;

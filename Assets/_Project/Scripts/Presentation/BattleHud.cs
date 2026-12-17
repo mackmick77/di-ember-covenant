@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using EmberCovenant.Combat;
 using EmberCovenant.Combat.Content;
+using EmberCovenant.Combat.Progression;
 using UnityEngine;
 using Terrain = EmberCovenant.Combat.Terrain;
 
@@ -29,8 +30,11 @@ namespace EmberCovenant.Presentation
         private string _endTitle, _endBody;
         private Vector2 _logScroll;
 
+        private readonly HudStyles _styles = new HudStyles();
+        private ProgressionScreens _screens;
+        private bool _confirmStartOver;
         private GUIStyle _panel, _title, _text, _small, _hint, _button, _chip, _float, _label, _bigTitle;
-        private Texture2D _panelTex, _chipHero, _chipEnemy, _chipNow, _barBack, _white;
+        private Texture2D _chipHero, _chipEnemy, _chipNow, _barBack, _white;
 
         private struct FloatText
         {
@@ -40,7 +44,11 @@ namespace EmberCovenant.Presentation
             public float Age;
         }
 
-        public void Init(BattleController controller) => _ctl = controller;
+        public void Init(BattleController controller)
+        {
+            _ctl = controller;
+            _screens = new ProgressionScreens(controller, _styles);
+        }
 
         public void Float(UnitView view, string text, Color color)
         {
@@ -68,7 +76,7 @@ namespace EmberCovenant.Presentation
         /// <summary>True when a screen point (pixels, origin bottom-left, as the Input System reports it) is over a panel.</summary>
         public bool IsPointerOverHud(Vector2 screenPos)
         {
-            if (_showIntro || _showEnd) return true;
+            if (_showIntro || _showEnd || (_screens != null && _screens.ShowTalents)) return true;
             var gui = new Vector2(screenPos.x, Screen.height - screenPos.y) / _scale;
             foreach (var r in _blockers) if (r.Contains(gui)) return true;
             return false;
@@ -103,8 +111,9 @@ namespace EmberCovenant.Presentation
             DrawRightPanel(w, h);
             DrawCornerButtons(w, h);
 
-            if (_showIntro) DrawIntro(w, h);
-            if (_showEnd) DrawEnd(w, h);
+            if (_screens.ShowTalents) _screens.DrawTalents(w, h);
+            else if (_showIntro) DrawIntro(w, h);
+            else if (_showEnd) DrawEnd(w, h);
 
             if (Event.current.type == EventType.Repaint)
             {
@@ -283,11 +292,12 @@ namespace EmberCovenant.Presentation
             {
                 var ab = _ctl.Battle.Ability(id);
                 var label = new StringBuilder(ab.Name);
-                if (ab.EpCost > 0) label.Append($"  -  {ab.EpCost} EP");
+                int ep = _ctl.Battle.EpCostFor(u, ab), delay = _ctl.Battle.DelayFor(u, ab);
+                if (ep > 0) label.Append($"  -  {ep} EP");
                 if (ab.ItemId != null)
                     label.Append($"  x{(_ctl.Battle.Bag.TryGetValue(ab.ItemId, out var n) ? n : 0)}");
-                if (ab.Delay > 0) label.Append($"  (+{ab.Delay} delay)");
-                label.Append($"\n<size=11><color=#aab4c4>{BattleText.Range(ab)}</color></size>");
+                if (delay > 0) label.Append($"  (+{delay} delay)");
+                label.Append($"\n<size=11><color=#aab4c4>{BattleText.Range(ab, _ctl.Battle.MaxRangeFor(u, ab))}</color></size>");
                 GUI.enabled = _ctl.CanChoose(id);
                 if (GUILayout.Button(label.ToString(), _button)) _ctl.SetMode(PlayerMode.Target, id);
                 GUI.enabled = true;
@@ -299,8 +309,9 @@ namespace EmberCovenant.Presentation
         {
             var battle = _ctl.Battle;
             var ab = battle.Ability(_ctl.SelectedAbility);
-            GUILayout.Label(ab.Name + (ab.Delay > 0 ? $"   <color=#ffd25a>+{ab.Delay} delay</color>" : ""), _title);
-            GUILayout.Label(BattleText.Range(ab), _small);
+            int delay = battle.DelayFor(u, ab);
+            GUILayout.Label(ab.Name + (delay > 0 ? $"   <color=#ffd25a>+{delay} delay</color>" : ""), _title);
+            GUILayout.Label(BattleText.Range(ab, battle.MaxRangeFor(u, ab)), _small);
             if (ab.Target != TargetKind.Self)
                 GUILayout.Label("<color=#a8dcff>Pale blue</color>: in range   <color=#ff9a3d>Orange</color>: valid target   " +
                                 "<color=#b08cc8>Dark purple</color>: blocked (line of sight or height)", _small);
@@ -331,7 +342,8 @@ namespace EmberCovenant.Presentation
         private string PreviewLine(BattleUnit u, AbilityDefinition ab, BattleUnit d)
         {
             var battle = _ctl.Battle;
-            if (ab.Kind == AbilityKind.Guard) return $"<b>{d.Name}</b>: -40% damage taken and no flank bonus until next turn.";
+            if (ab.Kind == AbilityKind.Guard)
+                return $"<b>{d.Name}</b>: -{Mathf.RoundToInt((float)(1 - CombatMath.GuardMultiplier(d)) * 100)}% damage taken and no flank bonus until next turn.";
             var o = CombatMath.Preview(battle.Map, u, ab, d);
             if (ab.Kind == AbilityKind.Revive) return $"<b>{d.Name}</b> returns with <b>{o.MinAmount}</b> HP";
             if (ab.Kind == AbilityKind.Heal) return $"<b>{d.Name}</b> heals <b>{o.MinAmount}-{o.MaxAmount}</b> HP ({d.Hp}/{d.MaxHp})";
@@ -362,30 +374,19 @@ namespace EmberCovenant.Presentation
         {
             var map = _ctl.Battle.Map;
             var nameColor = u.Team == Team.Heroes ? Palette.AllyText : Palette.FoeText;
-            GUILayout.Label($"<b><color={Palette.ToHtml(nameColor)}>{u.Name}</color></b>  <color=#aab4c4>{u.Class.Name}, facing {BattleText.FacingName(u.Facing)}" +
+            var record = u.HeroId != null ? _ctl.Party.Find(u.HeroId) : null;
+            string level = record != null ? $"Lv {record.Level} " : "";
+            GUILayout.Label($"<b><color={Palette.ToHtml(nameColor)}>{u.Name}</color></b>  <color=#aab4c4>{level}{u.Class.Name}, facing {BattleText.FacingName(u.Facing)}" +
                             $"{(u.IsGuarding ? ", Shield Wall" : "")}{(u.IsEmber ? $", ember ({u.EmberCountdown} turns left)" : "")}</color>", _text);
             Bar("HP", u.Hp, u.MaxHp, Palette.Heal);
             if (u.MaxEp > 0) Bar("EP", u.Ep, u.MaxEp, Palette.Ember);
-            var c = u.Class;
+            var c = u.Stats;
             GUILayout.Label($"Str {c.Strength}  Int {c.Intellect}  Spi {c.Spirit}  Tou {c.Toughness}  Agi {c.Agility}\n" +
                             $"Spd {c.Speed}  Move {c.Move}  Jump {c.Jump}  CT {u.Ct}", _small);
             GUILayout.Label($"On {BattleText.TerrainName(map.TerrainAt(u.Position))}, height {map.HeightAt(u.Position)}", _small);
         }
 
-        private void Bar(string label, int value, int max, Color color)
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(label, _small, GUILayout.Width(24));
-            var r = GUILayoutUtility.GetRect(100, 12, GUILayout.ExpandWidth(true));
-            r.y += 4;
-            r.height = 9;
-            GUI.DrawTexture(r, _barBack);
-            GUI.color = color;
-            GUI.DrawTexture(new Rect(r.x + 1, r.y + 1, (r.width - 2) * Mathf.Clamp01(max > 0 ? (float)value / max : 0), r.height - 2), _white);
-            GUI.color = Color.white;
-            GUILayout.Label($"{value}/{max}", _small, GUILayout.Width(60));
-            GUILayout.EndHorizontal();
-        }
+        private void Bar(string label, int value, int max, Color color) => _styles.Bar(label, value, max, color);
 
         private void DrawRightPanel(float w, float h)
         {
@@ -427,7 +428,7 @@ namespace EmberCovenant.Presentation
 
         private void DrawIntro(float w, float h)
         {
-            var r = new Rect((w - 520) / 2, (h - 420) / 2, 520, 420);
+            var r = new Rect((w - 560) / 2, (h - 560) / 2, 560, 560);
             GUILayout.BeginArea(r, _panel);
             GUILayout.Label("Skirmish at Saltmarsh Ford", _bigTitle);
             GUILayout.Label(
@@ -437,7 +438,10 @@ namespace EmberCovenant.Presentation
                 "- Pick an ability, click a target to preview hit chance and damage, then Confirm.\n" +
                 "- Attacks from the side or behind hit more often. Melee gains damage from high ground.\n" +
                 "- Fallen heroes become embers. Rekindle them within 3 of their turns or they leave the battle.\n" +
-                "- Q / E or the buttons rotate the camera. Mouse wheel zooms. Esc goes back.", _text);
+                "- Q / E or the buttons rotate the camera. Mouse wheel zooms. Esc goes back.\n" +
+                "- After the battle, heroes earn XP, level up and get talent points. Progress is saved.", _text);
+            GUILayout.Space(8);
+            DrawPartySummary();
             GUILayout.FlexibleSpace();
             if (GUILayout.Button(_ctl.Started ? "Back to battle" : "Start battle", _button, GUILayout.Height(40)))
             {
@@ -449,68 +453,71 @@ namespace EmberCovenant.Presentation
 
         private void DrawEnd(float w, float h)
         {
-            var r = new Rect((w - 440) / 2, (h - 220) / 2, 440, 220);
-            GUILayout.BeginArea(r, _panel);
-            GUILayout.Label(_endTitle, _bigTitle);
-            GUILayout.Label(_endBody, _text);
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Play again", _button, GUILayout.Height(40)))
+            _screens.DrawResults(w, h, _endTitle, _endBody, _ctl.LastReport, () =>
             {
                 _showEnd = false;
                 _floats.Clear();
-                _ctl.Restart();
+                _ctl.PlayAgain();
+            });
+        }
+
+        /// <summary>The intro panel's party section: levels, points to spend, talents and start over.</summary>
+        private void DrawPartySummary()
+        {
+            var party = _ctl.Party;
+            GUILayout.Label("Your party", _title);
+            if (_ctl.SaveNotice != null) GUILayout.Label($"<color=#ff9a8a>{_ctl.SaveNotice}</color>", _small);
+            var sb = new StringBuilder();
+            foreach (var h in party.Heroes)
+            {
+                int p = TalentRules.PointsAvailable(h, PrototypeTalents.TreeFor(h.ClassId));
+                sb.Append($"{h.Name} <color=#aab4c4>Lv {h.Level} {PrototypeContent.Classes[h.ClassId].Name}</color>");
+                if (p > 0) sb.Append($" <color=#ffa646><b>● {p}</b></color>");
+                sb.Append("     ");
             }
-            GUILayout.EndArea();
+            GUILayout.Label(sb.ToString(), _text);
+            GUILayout.Label(party.BattlesFought == 0
+                ? "<color=#8a93a3>New party. Win (or lose) a battle to earn XP.</color>"
+                : $"<color=#8a93a3>Battles fought: {party.BattlesFought}, won: {party.Victories}. Orange dots are talent points to spend.</color>", _small);
+            if (!_ctl.Started)
+            {
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Party and talents", _button, GUILayout.Height(32))) _screens.OpenTalents();
+                if (party.BattlesFought > 0 || party.Heroes.Any(x => x.Level > 1 || x.Talents.Count > 0))
+                {
+                    if (GUILayout.Button(_confirmStartOver ? "<color=#ffa646>Click again: delete the save</color>" : "Start over (level 1)",
+                            _button, GUILayout.Height(32)))
+                    {
+                        if (_confirmStartOver) _ctl.StartOver();
+                        _confirmStartOver = !_confirmStartOver;
+                    }
+                }
+                GUILayout.EndHorizontal();
+            }
+            else GUILayout.Label("<color=#8a93a3>Talents can be changed before a battle or on the results screen.</color>", _small);
         }
 
         // ---------- styles ----------
 
         private void EnsureStyles()
         {
-            if (_panel != null && _panelTex != null) return;
-            _panelTex = Solid(new Color(0.08f, 0.1f, 0.14f, 0.88f));
-            _chipHero = Solid(new Color(0.16f, 0.32f, 0.5f, 1f));
-            _chipEnemy = Solid(new Color(0.48f, 0.18f, 0.16f, 1f));
-            _chipNow = Solid(new Color(0.7f, 0.55f, 0.15f, 1f));
-            _barBack = Solid(new Color(0, 0, 0, 0.65f));
-            _white = Solid(Color.white);
-
-            _panel = new GUIStyle(GUI.skin.box)
-            {
-                padding = new RectOffset(10, 10, 8, 10),
-                margin = new RectOffset(0, 0, 0, 0),
-                alignment = TextAnchor.UpperLeft,
-            };
-            _panel.normal.background = _panelTex;
-
-            _text = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true, richText = true };
-            _text.normal.textColor = new Color(0.9f, 0.92f, 0.95f);
-            _small = new GUIStyle(_text) { fontSize = 11 };
-            _small.normal.textColor = new Color(0.78f, 0.82f, 0.88f);
-            _hint = new GUIStyle(_text) { fontSize = 12, fontStyle = FontStyle.Italic };
-            _hint.normal.textColor = new Color(0.7f, 0.76f, 0.85f);
-            _title = new GUIStyle(_text) { fontSize = 14, fontStyle = FontStyle.Bold, wordWrap = false };
-            _title.normal.textColor = Palette.Gold;
-            _bigTitle = new GUIStyle(_title) { fontSize = 24 };
-            _button = new GUIStyle(GUI.skin.button) { fontSize = 13, richText = true, padding = new RectOffset(8, 8, 6, 6) };
-            _chip = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = 12,
-                padding = new RectOffset(6, 6, 3, 3),
-                margin = new RectOffset(2, 2, 2, 2),
-                alignment = TextAnchor.MiddleCenter,
-            };
-            _chip.normal.textColor = Color.white;
-            _float = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            _label = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-        }
-
-        private static Texture2D Solid(Color c)
-        {
-            var t = new Texture2D(1, 1) { hideFlags = HideFlags.DontSave };
-            t.SetPixel(0, 0, c);
-            t.Apply();
-            return t;
+            if (_styles.Ready) return;
+            _styles.Build();
+            _panel = _styles.Panel;
+            _title = _styles.Title;
+            _text = _styles.Text;
+            _small = _styles.Small;
+            _hint = _styles.Hint;
+            _button = _styles.Button;
+            _chip = _styles.Chip;
+            _float = _styles.Float;
+            _label = _styles.Label;
+            _bigTitle = _styles.BigTitle;
+            _chipHero = _styles.ChipHero;
+            _chipEnemy = _styles.ChipEnemy;
+            _chipNow = _styles.ChipNow;
+            _barBack = _styles.BarBack;
+            _white = _styles.White;
         }
     }
 }

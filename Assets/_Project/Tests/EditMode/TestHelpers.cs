@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using EmberCovenant.Combat.Content;
+using EmberCovenant.Combat.Progression;
 
 namespace EmberCovenant.Combat.Tests
 {
@@ -42,6 +43,19 @@ namespace EmberCovenant.Combat.Tests
 
         public static BattleUnit Hero(int id, string cls, int x, int y, Facing f = Facing.North) =>
             new BattleUnit(id, cls, Team.Heroes, Cls(cls), new GridPos(x, y), f);
+
+        /// <summary>A saved hero at class level 20 (19 points) with the given talent ranks, e.g. ("warrior.bulwark", 2).</summary>
+        public static HeroRecord Record(string cls, params (string id, int rank)[] talents)
+        {
+            var h = new HeroRecord(cls, cls, cls);
+            h.ClassLevels[cls] = Leveling.MaxClassLevel;
+            foreach (var (id, rank) in talents) h.Talents[id] = rank;
+            return h;
+        }
+
+        /// <summary>A hero unit built from a saved record, so its talents are active.</summary>
+        public static BattleUnit Talented(int id, string cls, int x, int y, Facing f, params (string id, int rank)[] talents) =>
+            HeroFactory.Create(Record(cls, talents), id, Team.Heroes, new GridPos(x, y), f);
 
         public static BattleUnit Foe(int id, string cls, int x, int y, Facing f = Facing.South) =>
             new BattleUnit(id, cls, Team.Enemies, Cls(cls), new GridPos(x, y), f);
