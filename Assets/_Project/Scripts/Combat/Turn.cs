@@ -96,6 +96,10 @@ namespace EmberCovenant.Combat
         Countered,
         CounterMissed,
         Burned,
+        /// <summary>Frost's Chill pushed the unit back on the timeline. Amount = CT removed.</summary>
+        Chilled,
+        /// <summary>Berserker's Bloodrush gave the unit CT back after a knockout. Amount = CT gained.</summary>
+        Rushed,
     }
 
     /// <summary>Something that happened to a unit, for the battle log and for animation.</summary>

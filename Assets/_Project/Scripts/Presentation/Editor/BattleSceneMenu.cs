@@ -26,6 +26,25 @@ namespace EmberCovenant.Presentation.Editor
             if (SceneManager.GetActiveScene().path == ScenePath) EditorApplication.EnterPlaymode();
         }
 
+        [MenuItem("Ember Covenant/Delete Saved Progress", priority = 40)]
+        public static void DeleteSave()
+        {
+            if (!EditorUtility.DisplayDialog("Delete saved progress?",
+                    "All heroes go back to level 1 with no talents. This can't be undone.\n\n" + ProgressStore.FilePath,
+                    "Delete", "Cancel"))
+                return;
+            ProgressStore.Delete();
+            Debug.Log("Ember Covenant: saved progress deleted. Restart Play mode to begin at level 1.");
+        }
+
+        [MenuItem("Ember Covenant/Show Save File", priority = 41)]
+        public static void ShowSave()
+        {
+            if (System.IO.File.Exists(ProgressStore.FilePath)) EditorUtility.RevealInFinder(ProgressStore.FilePath);
+            else EditorUtility.RevealInFinder(Application.persistentDataPath);
+            Debug.Log("Ember Covenant: save file is " + ProgressStore.FilePath);
+        }
+
         /// <summary>Recreates the scene: one GameObject with <see cref="BattleBootstrap"/>, added to Build Profiles.</summary>
         [MenuItem("Ember Covenant/Rebuild Battle Scene", priority = 20)]
         public static void Rebuild()

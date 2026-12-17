@@ -78,12 +78,12 @@ namespace EmberCovenant.Combat
         {
             var active = _units.Where(u => !u.IsFaded).ToList();
             if (active.Count == 0) throw new InvalidOperationException("No units left on the timeline.");
-            if (active.All(u => u.Class.Speed <= 0)) throw new InvalidOperationException("No unit has Speed above 0.");
+            if (active.All(u => u.Stats.Speed <= 0)) throw new InvalidOperationException("No unit has Speed above 0.");
             while (true)
             {
                 var ready = active.Where(u => u.Ct >= ReadyCt).ToList();
                 if (ready.Count > 0) return ready.OrderBy(u => u, TimelineOrder.Instance).First();
-                foreach (var u in active) u.Ct += u.Class.Speed;
+                foreach (var u in active) u.Ct += u.Stats.Speed;
             }
         }
 
@@ -115,11 +115,11 @@ namespace EmberCovenant.Combat
                 var ready = sim.Where(o => o.Ct >= ReadyCt).ToList();
                 if (ready.Count == 0)
                 {
-                    if (sim.All(o => o.Unit.Class.Speed <= 0)) break;
-                    foreach (var o in sim) o.Ct += o.Unit.Class.Speed;
+                    if (sim.All(o => o.Unit.Stats.Speed <= 0)) break;
+                    foreach (var o in sim) o.Ct += o.Unit.Stats.Speed;
                     continue;
                 }
-                var next = ready.OrderByDescending(o => o.Ct).ThenByDescending(o => o.Unit.Class.Speed)
+                var next = ready.OrderByDescending(o => o.Ct).ThenByDescending(o => o.Unit.Stats.Speed)
                     .ThenBy(o => o.Unit.Id).First();
                 result.Add(next.Unit);
                 Spend(next);
@@ -142,7 +142,7 @@ namespace EmberCovenant.Combat
             {
                 int c = b.Ct.CompareTo(a.Ct);
                 if (c != 0) return c;
-                c = b.Class.Speed.CompareTo(a.Class.Speed);
+                c = b.Stats.Speed.CompareTo(a.Stats.Speed);
                 return c != 0 ? c : a.Id.CompareTo(b.Id);
             }
         }
@@ -185,7 +185,7 @@ namespace EmberCovenant.Combat
             if (!Map.InBounds(target)) return RangeCheck.OutOfReach;
             int dist = u.Position.ManhattanTo(target);
             int dh = Map.HeightAt(u.Position) - Map.HeightAt(target);
-            int max = ab.MaxRange + (ab.IsRangedWeapon ? Math.Max(0, dh) : 0);
+            int max = MaxRangeFor(u, ab) + (ab.IsRangedWeapon ? Math.Max(0, dh) : 0);
             if (dist < ab.MinRange || dist > max) return RangeCheck.OutOfReach;
             if (ab.IsMelee && Math.Abs(dh) > 2) return RangeCheck.TooSteep;
             if (Map.TerrainAt(target) == Terrain.Rock) return RangeCheck.Rock;
@@ -196,8 +196,24 @@ namespace EmberCovenant.Combat
         public bool CanUse(BattleUnit u, AbilityDefinition ab)
         {
             if (ab.ItemId != null) return Bag.TryGetValue(ab.ItemId, out var n) && n > 0;
-            return u.Ep >= ab.EpCost;
+            return u.Ep >= EpCostFor(u, ab);
         }
+
+        /// <summary>EP this unit pays for the ability, after talents. 0 for items.</summary>
+        public int EpCostFor(BattleUnit u, AbilityDefinition ab)
+        {
+            if (ab.ItemId != null || ab.EpCost <= 0) return 0;
+            var tw = u.Mods.For(ab.Id);
+            double cost = Math.Max(0, ab.EpCost - tw.EpCostFlat) * (1 - tw.EpCostPct);
+            return Math.Max(0, MathUtil.RoundHalfUp(cost));
+        }
+
+        /// <summary>Extra CT the unit pays after using the ability, after talents.</summary>
+        public int DelayFor(BattleUnit u, AbilityDefinition ab) => Math.Max(0, ab.Delay - u.Mods.For(ab.Id).DelayReduction);
+
+        /// <summary>The ability's max range for this unit, after talents (before the high-ground bonus).</summary>
+        public int MaxRangeFor(BattleUnit u, AbilityDefinition ab) =>
+            ab.Target == TargetKind.Self ? ab.MaxRange : ab.MaxRange + u.Mods.For(ab.Id).RangeBonus;
 
         public bool IsValidTarget(BattleUnit u, AbilityDefinition ab, GridPos target)
         {
@@ -250,8 +266,8 @@ namespace EmberCovenant.Combat
         /// </summary>
         public Dictionary<GridPos, PathNode> ReachableTiles(BattleUnit u)
         {
-            int jump = u.Class.Jump;
-            var start = new PathNode(u.Position, u.Class.Move, null, 0);
+            int jump = u.Stats.Jump;
+            var start = new PathNode(u.Position, u.Stats.Move, null, 0);
             var best = new Dictionary<GridPos, PathNode> { [u.Position] = start };
             var order = new List<GridPos> { u.Position };
             var queue = new List<PathNode> { start };
@@ -307,7 +323,8 @@ namespace EmberCovenant.Combat
             if (!IsValidTarget(u, ab, target)) throw new InvalidOperationException($"{ab.Name} can't target {target}.");
 
             if (ab.ItemId != null) Bag[ab.ItemId]--;
-            else u.Ep -= ab.EpCost;
+            else u.Ep -= EpCostFor(u, ab);
+            u.Tally.Actions++;
             if (target != u.Position) u.Facing = FacingExtensions.Toward(u.Position, target, u.Facing);
 
             var targets = AffectedUnits(u, ab, target);
@@ -315,6 +332,7 @@ namespace EmberCovenant.Combat
             var primary = UnitAt(target);
             var counter = primary != null && ab.Shape != AreaShape.Plus ? CounterPreview(u, ab, primary) : null;
             var result = new ActionResult(u, ab, target);
+            int killsBefore = u.Tally.Kills;
 
             switch (ab.Kind)
             {
@@ -326,17 +344,22 @@ namespace EmberCovenant.Combat
                     {
                         d.IsDown = false;
                         d.EmberCountdown = 0;
-                        d.Hp = CombatMath.ReviveHp(d);
+                        d.Hp = CombatMath.ReviveHp(d, u, ab);
+                        u.Tally.Rekindles++;
                         result.Add(new CombatEvent(CombatEventType.Rekindled, d, d.Hp));
                     }
                     break;
                 case AbilityKind.Heal:
+                    var healed = new HashSet<BattleUnit>();
+                    var rolls = new List<(BattleUnit unit, int roll)>();
                     foreach (var (d, o) in previews)
                     {
-                        int v = Math.Min(d.MaxHp - d.Hp, rng.Range(o.MinAmount, o.MaxAmount));
-                        d.Hp += v;
-                        result.Add(new CombatEvent(CombatEventType.Healed, d, v));
+                        int roll = rng.Range(o.MinAmount, o.MaxAmount);
+                        Heal(u, d, roll, result);
+                        healed.Add(d);
+                        rolls.Add((d, roll));
                     }
+                    if (ab.ItemId == null) HealRipples(u, rolls, healed, result);
                     break;
                 default:
                     foreach (var (d, o) in previews)
@@ -349,7 +372,13 @@ namespace EmberCovenant.Combat
                         }
                         bool crit = rng.Percent() < o.CritChance;
                         int dmg = MathUtil.RoundHalfUp(rng.Range(o.MinAmount, o.MaxAmount) * (crit ? CombatMath.CritMultiplier : 1));
-                        Damage(d, dmg, crit, o.Direction, result);
+                        Damage(d, dmg, crit, o.Direction, result, u);
+                        if (ab.Kind == AbilityKind.Magical && u.Mods.ChillCt > 0 && d.IsAlive)
+                        {
+                            int before = d.Ct;
+                            d.Ct = Math.Max(0, d.Ct - u.Mods.ChillCt);
+                            if (before > d.Ct) result.Add(new CombatEvent(CombatEventType.Chilled, d, before - d.Ct));
+                        }
                     }
                     break;
             }
@@ -362,27 +391,69 @@ namespace EmberCovenant.Combat
                 {
                     int dmg = rng.Range(c.MinAmount, c.MaxAmount);
                     result.Add(new CombatEvent(CombatEventType.Countered, u, dmg, source: primary));
-                    Damage(u, dmg, false, AttackDirection.Front, result, counter: true);
+                    Damage(u, dmg, false, AttackDirection.Front, result, primary, counter: true);
                 }
                 else result.Add(new CombatEvent(CombatEventType.CounterMissed, u, 0, source: primary));
             }
 
+            int kills = u.Tally.Kills - killsBefore;
+            if (kills > 0 && u.IsAlive && u.Mods.CtRefundOnKill > 0)
+            {
+                int refund = kills * u.Mods.CtRefundOnKill;
+                u.Ct += refund;
+                result.Add(new CombatEvent(CombatEventType.Rushed, u, refund));
+            }
+
             UpdateOutcome();
-            result.Delay = ab.Delay;
+            result.Delay = DelayFor(u, ab);
             return result;
         }
 
-        private void Damage(BattleUnit d, int amount, bool crit, AttackDirection dir, ActionResult result, bool counter = false)
+        private void Heal(BattleUnit healer, BattleUnit d, int amount, ActionResult result)
         {
-            d.Hp = Math.Max(0, d.Hp - amount);
+            int v = Math.Max(0, Math.Min(d.MaxHp - d.Hp, amount));
+            d.Hp += v;
+            healer.Tally.HealingDone += v;
+            result.Add(new CombatEvent(CombatEventType.Healed, d, v));
+        }
+
+        /// <summary>
+        /// Mender's Healing Circle and Zealot's Purging Light: an ability heal also heals allies next to
+        /// the target and burns foes next to it, for a fraction of the rolled heal.
+        /// </summary>
+        private void HealRipples(BattleUnit u, List<(BattleUnit unit, int roll)> rolls, HashSet<BattleUnit> healed, ActionResult result)
+        {
+            var m = u.Mods;
+            if (m.HealSplashFraction <= 0 && m.HealSearFraction <= 0) return;
+            foreach (var (d, roll) in rolls)
+            {
+                foreach (var f in FacingExtensions.All)
+                {
+                    var n = UnitAt(d.Position.Step(f));
+                    if (n == null || !n.IsAlive) continue;
+                    if (!n.IsEnemyOf(u) && m.HealSplashFraction > 0 && healed.Add(n))
+                        Heal(u, n, MathUtil.RoundHalfUp(roll * m.HealSplashFraction), result);
+                    else if (n.IsEnemyOf(u) && m.HealSearFraction > 0)
+                        Damage(n, Math.Max(1, MathUtil.RoundHalfUp(roll * m.HealSearFraction)), false, AttackDirection.Front, result, u);
+                }
+            }
+        }
+
+        private void Damage(BattleUnit d, int amount, bool crit, AttackDirection dir, ActionResult result,
+            BattleUnit source, bool counter = false)
+        {
+            int dealt = Math.Min(d.Hp, amount);
+            d.Hp -= dealt;
+            if (source != null && source.IsEnemyOf(d)) source.Tally.DamageDealt += dealt;
             if (!counter) result.Add(new CombatEvent(CombatEventType.Damaged, d, amount, crit, dir));
             if (d.Hp > 0) return;
             d.IsDown = true;
             d.IsGuarding = false;
+            if (source != null && source.IsEnemyOf(d)) source.Tally.Kills++;
             if (d.Team == Team.Heroes)
             {
-                d.EmberCountdown = BattleUnit.EmberTurns;
-                result.Add(new CombatEvent(CombatEventType.BecameEmber, d, BattleUnit.EmberTurns));
+                d.EmberCountdown = BattleUnit.EmberTurns + EmberWatchBonus(d);
+                result.Add(new CombatEvent(CombatEventType.BecameEmber, d, d.EmberCountdown));
             }
             else
             {
@@ -390,6 +461,12 @@ namespace EmberCovenant.Combat
                 result.Add(new CombatEvent(CombatEventType.Crumbled, d, 0));
             }
         }
+
+        /// <summary>Ashkeeper's Ember Watch: extra ember turns if a standing ally with the talent is close enough.</summary>
+        public int EmberWatchBonus(BattleUnit fallen) =>
+            _units.Where(o => o != fallen && o.IsAlive && !o.IsEnemyOf(fallen) && o.Mods.EmberWatchTurns > 0
+                              && o.Position.ManhattanTo(fallen.Position) <= o.Mods.EmberWatchRadius)
+                .Select(o => o.Mods.EmberWatchTurns).DefaultIfEmpty(0).Max();
 
         /// <summary>Applies end-of-turn terrain and pays CT. Called by <see cref="Turn.End"/>.</summary>
         internal CombatEvent? FinishTurn(BattleUnit u, bool acted, int delay)
@@ -399,12 +476,29 @@ namespace EmberCovenant.Combat
             {
                 int n = MathUtil.RoundHalfUp(u.MaxHp * VentBurnFraction);
                 var r = new ActionResult(u, null, u.Position);
-                Damage(u, n, false, AttackDirection.Front, r);
+                Damage(u, n, false, AttackDirection.Front, r, null);
                 burn = new CombatEvent(CombatEventType.Burned, u, n);
             }
             u.Ct -= acted ? ActionCost + delay : WaitCost;
             UpdateOutcome();
             return burn;
+        }
+
+        /// <summary>
+        /// Testing aid: every standing enemy crumbles and the battle ends in victory. No hero gets
+        /// knockout credit, so heroes earn the victory XP plus whatever they did before.
+        /// </summary>
+        public void ForceVictory()
+        {
+            if (Outcome != BattleOutcome.InProgress) throw new InvalidOperationException("The battle is over.");
+            foreach (var u in _units.Where(x => x.Team == Team.Enemies && !x.IsFaded))
+            {
+                u.Hp = 0;
+                u.IsDown = true;
+                u.IsFaded = true;
+                u.IsGuarding = false;
+            }
+            Outcome = BattleOutcome.Victory;
         }
 
         private void UpdateOutcome()

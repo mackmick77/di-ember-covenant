@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmberCovenant.Combat;
 using EmberCovenant.Combat.Content;
+using EmberCovenant.Combat.Progression;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -63,10 +64,19 @@ namespace EmberCovenant.Presentation
         public BattleCamera Camera => _camera;
         public Dictionary<GridPos, PathNode> Reach { get; private set; }
 
+        /// <summary>The saved heroes: levels, stats and talents. Loaded once, saved after every change.</summary>
+        public PartyProgress Party { get; private set; }
+        /// <summary>XP and level-ups from the last finished battle, for the results screen.</summary>
+        public BattleReport LastReport { get; private set; }
+        /// <summary>A problem with the save file worth telling the player about, or null.</summary>
+        public string SaveNotice { get; private set; }
+
         public void Init(BattleCamera cam, BattleHud hud)
         {
             _camera = cam;
             _hud = hud;
+            Party = ProgressStore.Load(out var notice);
+            SaveNotice = notice;
             NewBattle();
         }
 
@@ -79,7 +89,8 @@ namespace EmberCovenant.Presentation
             _views.Clear();
             _log.Clear();
 
-            Battle = PrototypeContent.SaltmarshFord();
+            Battle = PrototypeContent.SaltmarshFord(Party);
+            LastReport = null;
 
             _board = new GameObject("Board").AddComponent<BoardView>();
             _board.transform.SetParent(transform, false);
@@ -115,6 +126,80 @@ namespace EmberCovenant.Presentation
             NewBattle();
             Started = true;
             StartCoroutine(RunBattle(_generation));
+        }
+
+        /// <summary>"Fight again" on the results screen: a fresh battle with the party's new levels and talents.</summary>
+        public void PlayAgain() => Restart();
+
+        /// <summary>Before the battle starts, rebuilds it so talent or level changes show up at once.</summary>
+        public void ApplyPartyToNewBattle()
+        {
+            if (!Started) NewBattle();
+        }
+
+        // ---------- progression (called by the progression screens) ----------
+
+        public void LearnTalent(HeroRecord hero, TalentNode node)
+        {
+            if (TalentRules.Check(hero, node) != TalentCheck.CanLearn) return;
+            TalentRules.Learn(hero, node);
+            SaveParty();
+        }
+
+        public void ResetTalents(HeroRecord hero)
+        {
+            TalentRules.Reset(hero, PrototypeTalents.TreeFor(hero.ClassId));
+            SaveParty();
+        }
+
+        /// <summary>Show testing tools (Auto win, +XP): in the Editor and in development builds only.</summary>
+        public static bool DevTools => Application.isEditor || Debug.isDebugBuild;
+
+        /// <summary>
+        /// Testing aid: every enemy crumbles and the battle ends in victory, with XP and the results
+        /// screen as usual. Works at any point, even mid-animation.
+        /// </summary>
+        public void AutoWin()
+        {
+            if (!Started || Battle.Outcome != BattleOutcome.InProgress) return;
+            StopAllCoroutines();
+            int generation = ++_generation;
+            Battle.ForceVictory();
+            foreach (var v in _views.Values) v.StopAnimating();
+            AddLog("Test: Auto win. Every enemy crumbles.");
+            StartCoroutine(EndBattle(generation));
+        }
+
+        /// <summary>Editor testing aid: gives every hero XP without fighting.</summary>
+        public void DevGiveXp(int xp)
+        {
+            foreach (var h in Party.Heroes) Leveling.GainXp(h, xp);
+            SaveParty();
+        }
+
+        /// <summary>Deletes the save and starts a level 1 party (from the intro panel).</summary>
+        public void StartOver()
+        {
+            ProgressStore.Delete();
+            Party = PartyProgress.NewGame();
+            SaveNotice = null;
+            StopAllCoroutines();
+            _generation++;
+            Started = false;
+            NewBattle();
+        }
+
+        private void SaveParty()
+        {
+            try
+            {
+                ProgressStore.Save(Party);
+            }
+            catch (System.Exception e)
+            {
+                SaveNotice = "Couldn't save progress: " + e.Message;
+                Debug.LogError("Ember Covenant: " + SaveNotice);
+            }
         }
 
         public UnitView ViewOf(BattleUnit u) => u != null && _views.TryGetValue(u, out var v) ? v : null;
@@ -163,10 +248,22 @@ namespace EmberCovenant.Presentation
                 yield return Pause(0.15f);
             }
             if (generation != _generation) yield break;
+            yield return EndBattle(generation);
+        }
+
+        /// <summary>Shows the board as it ended, then awards XP, saves and opens the results screen.</summary>
+        private IEnumerator EndBattle(int generation)
+        {
             Active = null;
+            Turn = null;
             Mode = PlayerMode.None;
+            Busy = false;
+            SyncAll();
             Refresh();
             yield return Pause(0.7f);
+            if (generation != _generation) yield break;
+            LastReport = BattleRewards.Award(Party, Battle);
+            SaveParty();
             _hud.ShowEnd(Battle.Outcome, Battle.TurnNumber,
                 Battle.Units.Count(x => x.Team == Team.Heroes && (x.IsDown || x.IsFaded)));
         }
@@ -216,7 +313,7 @@ namespace EmberCovenant.Presentation
                 var e = burn.Value;
                 AddLog($"{e.Unit.Name} is burned by the ember vent for {e.Amount}.");
                 _hud.Float(ViewOf(e.Unit), "-" + e.Amount, Palette.Damage);
-                if (e.Unit.IsEmber) AddLog($"{e.Unit.Name} falls and becomes an ember. {BattleUnit.EmberTurns} turns to rekindle them.");
+                if (e.Unit.IsEmber) AddLog($"{e.Unit.Name} falls and becomes an ember. {e.Unit.EmberCountdown} turns to rekindle them.");
             }
             Mode = PlayerMode.None;
             SyncAll();
@@ -261,6 +358,12 @@ namespace EmberCovenant.Presentation
                         break;
                     case CombatEventType.BecameEmber:
                         _hud.Float(v, "Ember", Palette.Ember);
+                        break;
+                    case CombatEventType.Chilled:
+                        _hud.Float(v, $"Chilled -{e.Amount} CT", Palette.RangeHighlight);
+                        break;
+                    case CombatEventType.Rushed:
+                        _hud.Float(v, $"Bloodrush +{e.Amount} CT", Palette.Gold);
                         break;
                 }
             }

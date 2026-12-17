@@ -33,6 +33,12 @@ namespace EmberCovenant.Combat
         /// <summary>AI hint: enemies score attacks on this class a little higher (healers, casters).</summary>
         public bool IsPriorityTarget { get; set; }
 
+        /// <summary>
+        /// Stats a hero gains per character level while in this class (GDD: "each level raises stats
+        /// along the current class's growth curve"). Zero for enemies, which don't level.
+        /// </summary>
+        public UnitStats Growth { get; set; }
+
         /// <summary>Ability ids. The first one is the basic attack used for counters.</summary>
         public IReadOnlyList<string> Abilities { get; set; } = new string[0];
     }
