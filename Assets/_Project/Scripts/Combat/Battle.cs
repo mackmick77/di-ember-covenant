@@ -484,6 +484,23 @@ namespace EmberCovenant.Combat
             return burn;
         }
 
+        /// <summary>
+        /// Testing aid: every standing enemy crumbles and the battle ends in victory. No hero gets
+        /// knockout credit, so heroes earn the victory XP plus whatever they did before.
+        /// </summary>
+        public void ForceVictory()
+        {
+            if (Outcome != BattleOutcome.InProgress) throw new InvalidOperationException("The battle is over.");
+            foreach (var u in _units.Where(x => x.Team == Team.Enemies && !x.IsFaded))
+            {
+                u.Hp = 0;
+                u.IsDown = true;
+                u.IsFaded = true;
+                u.IsGuarding = false;
+            }
+            Outcome = BattleOutcome.Victory;
+        }
+
         private void UpdateOutcome()
         {
             if (Outcome != BattleOutcome.InProgress) return;

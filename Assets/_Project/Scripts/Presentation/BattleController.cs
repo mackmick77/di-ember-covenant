@@ -152,6 +152,24 @@ namespace EmberCovenant.Presentation
             SaveParty();
         }
 
+        /// <summary>Show testing tools (Auto win, +XP): in the Editor and in development builds only.</summary>
+        public static bool DevTools => Application.isEditor || Debug.isDebugBuild;
+
+        /// <summary>
+        /// Testing aid: every enemy crumbles and the battle ends in victory, with XP and the results
+        /// screen as usual. Works at any point, even mid-animation.
+        /// </summary>
+        public void AutoWin()
+        {
+            if (!Started || Battle.Outcome != BattleOutcome.InProgress) return;
+            StopAllCoroutines();
+            int generation = ++_generation;
+            Battle.ForceVictory();
+            foreach (var v in _views.Values) v.StopAnimating();
+            AddLog("Test: Auto win. Every enemy crumbles.");
+            StartCoroutine(EndBattle(generation));
+        }
+
         /// <summary>Editor testing aid: gives every hero XP without fighting.</summary>
         public void DevGiveXp(int xp)
         {
@@ -230,10 +248,20 @@ namespace EmberCovenant.Presentation
                 yield return Pause(0.15f);
             }
             if (generation != _generation) yield break;
+            yield return EndBattle(generation);
+        }
+
+        /// <summary>Shows the board as it ended, then awards XP, saves and opens the results screen.</summary>
+        private IEnumerator EndBattle(int generation)
+        {
             Active = null;
+            Turn = null;
             Mode = PlayerMode.None;
+            Busy = false;
+            SyncAll();
             Refresh();
             yield return Pause(0.7f);
+            if (generation != _generation) yield break;
             LastReport = BattleRewards.Award(Party, Battle);
             SaveParty();
             _hud.ShowEnd(Battle.Outcome, Battle.TurnNumber,

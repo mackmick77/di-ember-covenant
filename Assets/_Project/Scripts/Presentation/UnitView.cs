@@ -110,6 +110,13 @@ namespace EmberCovenant.Presentation
             _shield.SetActive(Unit.IsGuarding && Unit.IsAlive);
         }
 
+        /// <summary>Snaps to the unit's tile after an animation was cut off (e.g. by Auto win).</summary>
+        public void StopAnimating()
+        {
+            IsAnimating = false;
+            Sync();
+        }
+
         // ---------- animation ----------
 
         /// <summary>Walks the path one tile at a time, hopping on height changes.</summary>

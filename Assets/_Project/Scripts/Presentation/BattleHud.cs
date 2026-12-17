@@ -413,10 +413,13 @@ namespace EmberCovenant.Presentation
 
         private void DrawCornerButtons(float w, float h)
         {
-            var r = new Rect(w - 8 - 430, h - 52, 430, 44);
+            bool autoWin = BattleController.DevTools && _ctl.Started && _ctl.Battle.Outcome == BattleOutcome.InProgress;
+            float width = autoWin ? 560 : 430;
+            var r = new Rect(w - 8 - width, h - 52, width, 44);
             BlockRect(r);
             GUILayout.BeginArea(r);
             GUILayout.BeginHorizontal();
+            if (autoWin && GUILayout.Button("<color=#ffa646>Test: Auto win</color>", _button)) _ctl.AutoWin();
             if (GUILayout.Button("<  Rotate (Q)", _button)) _ctl.Camera.Rotate(-1);
             if (GUILayout.Button("Rotate (E)  >", _button)) _ctl.Camera.Rotate(1);
             if (GUILayout.Button(_ctl.FastEnemies ? "Fast enemies: on" : "Fast enemies: off", _button))

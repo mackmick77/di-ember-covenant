@@ -180,6 +180,21 @@ namespace EmberCovenant.Combat.Tests
         }
 
         [Test]
+        public void ForceVictory_EndsTheBattle_AndPaysVictoryXp()
+        {
+            var party = PartyProgress.NewGame();
+            var b = PrototypeContent.SaltmarshFord(party);
+            b.ForceVictory();
+            Assert.AreEqual(BattleOutcome.Victory, b.Outcome);
+            Assert.IsTrue(b.Units.Where(u => u.Team == Team.Enemies).All(u => u.IsFaded && !u.IsAlive));
+            Assert.IsNull(b.UnitAt(new GridPos(9, 2)), "crumbled enemies leave their tiles");
+            var report = BattleRewards.Award(party, b);
+            Assert.IsTrue(report.Heroes.All(h => h.Xp == BattleRewards.VictoryXp));
+            Assert.AreEqual(1, party.Victories);
+            Assert.Throws<InvalidOperationException>(() => b.ForceVictory());
+        }
+
+        [Test]
         public void Award_ThrowsWhileTheBattleIsRunning()
         {
             var party = PartyProgress.NewGame();

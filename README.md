@@ -34,6 +34,8 @@ The combat rules are plain C# classes with no Unity dependencies (`Battle`, `Tur
 3. Press **Play**, then **Start battle**.
 4. After the battle, the results screen shows each hero's XP, level-ups and talent points. Click **Spend talent points**, pick a hero tab and click a green talent, then **Done** and **Fight again**. Progress is saved, so leveled heroes stay leveled next time you press Play. Details: [docs/progression-prototype.md](docs/progression-prototype.md).
 
+Testing shortcuts (Editor and development builds only): **Test: Auto win** (bottom right, during a battle) makes every enemy crumble and goes straight to the results screen; the talent screen has **Dev: +100 XP to every hero**.
+
 Controls: click your unit (or **Move**) to see blue move tiles, click one to move. Pick an ability, click an orange target to preview hit chance and damage, then **Confirm** (or click the target again). After moving and acting, click a gold tile or press an arrow key to choose a facing and end the turn. **Q / E** rotate the camera, the mouse wheel zooms, **Esc** goes back.
 
 The scene holds a single `Battle` object with `BattleBootstrap`; everything else (camera, light, board, units, UI) is built from code at runtime, so there are no prefabs to wire up. If the scene ever breaks, **Ember Covenant > Rebuild Battle Scene** recreates it.
