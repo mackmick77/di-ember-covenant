@@ -13,6 +13,34 @@ namespace EmberCovenant.Combat
         Rock,
         /// <summary>Burns a hero who ends a turn here.</summary>
         EmberVent,
+        /// <summary>A building wall. Impassable and blocks line of sight.</summary>
+        Wall,
+        /// <summary>Impassable, but arrows and spells pass over it.</summary>
+        Fence,
+        /// <summary>Impassable and blocks line of sight.</summary>
+        Tree,
+        /// <summary>Only fliers can enter. Doesn't block line of sight.</summary>
+        DeepWater,
+        /// <summary>Plays exactly like ground; drawn as floorboards.</summary>
+        Floor,
+        /// <summary>Plays exactly like ground; drawn as a wooden bridge.</summary>
+        Bridge,
+    }
+
+    /// <summary>What each terrain does to movement and sight, in one place.</summary>
+    public static class TerrainRules
+    {
+        /// <summary>Solid things: nobody stands here, it can't be targeted, and it blocks line of sight unless it's a fence.</summary>
+        public static bool IsSolid(this Terrain t) =>
+            t == Terrain.Rock || t == Terrain.Wall || t == Terrain.Fence || t == Terrain.Tree;
+
+        public static bool BlocksSight(this Terrain t) => t == Terrain.Rock || t == Terrain.Wall || t == Terrain.Tree;
+
+        /// <summary>True when a unit can end or pass through its move here.</summary>
+        public static bool CanEnter(this Terrain t, bool flies) => !t.IsSolid() && (flies || t != Terrain.DeepWater);
+
+        /// <summary>Move cost of stepping onto this terrain: 2 for water unless flying, otherwise 1.</summary>
+        public static int MoveCost(this Terrain t, bool flies) => t == Terrain.Water && !flies ? 2 : 1;
     }
 
     /// <summary>A square-tile height map. Pure data plus geometry queries; no units.</summary>
@@ -36,7 +64,8 @@ namespace EmberCovenant.Combat
 
         /// <summary>
         /// Builds a map from rows of text, north row first, as the browser prototype stores it.
-        /// Height rows use digits 0-9. Terrain rows use . ground, w water, g grass, r rock, v vent.
+        /// Height rows use digits 0-9. Terrain rows use . ground, w water, g grass, r rock, v vent,
+        /// # wall, x fence, t tree, ~ deep water, f floorboards, b bridge.
         /// </summary>
         public static BattleMap FromRows(string[] heightRows, string[] terrainRows)
         {
@@ -69,6 +98,12 @@ namespace EmberCovenant.Combat
                 case 'g': return Terrain.TallGrass;
                 case 'r': return Terrain.Rock;
                 case 'v': return Terrain.EmberVent;
+                case '#': return Terrain.Wall;
+                case 'x': return Terrain.Fence;
+                case 't': return Terrain.Tree;
+                case '~': return Terrain.DeepWater;
+                case 'f': return Terrain.Floor;
+                case 'b': return Terrain.Bridge;
                 default: throw new ArgumentException($"Bad terrain '{c}' at ({x}, {y}).");
             }
         }
@@ -79,7 +114,7 @@ namespace EmberCovenant.Combat
 
         /// <summary>
         /// True when nothing blocks a line from one unit above <paramref name="from"/> to one unit
-        /// above <paramref name="to"/>. Rocks block, and so does terrain higher than the line
+        /// above <paramref name="to"/>. Rocks, walls and trees block (fences don't), and so does terrain higher than the line
         /// (0.2 tolerance). The end tiles themselves never block.
         /// </summary>
         public bool HasLineOfSight(GridPos from, GridPos to)
@@ -93,7 +128,7 @@ namespace EmberCovenant.Combat
                     MathUtil.RoundHalfUp(from.X + (to.X - from.X) * t),
                     MathUtil.RoundHalfUp(from.Y + (to.Y - from.Y) * t));
                 if (c == from || c == to) continue;
-                if (TerrainAt(c) == Terrain.Rock) return false;
+                if (TerrainAt(c).BlocksSight()) return false;
                 if (HeightAt(c) > eyeFrom + (eyeTo - eyeFrom) * t + 0.2) return false;
             }
             return true;

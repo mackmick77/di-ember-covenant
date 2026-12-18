@@ -24,6 +24,12 @@ namespace EmberCovenant.Presentation
                 case Terrain.TallGrass: return "tall grass (-20 hit against)";
                 case Terrain.Rock: return "rock";
                 case Terrain.EmberVent: return "ember vent (burns heroes)";
+                case Terrain.Wall: return "wall (blocks movement and sight)";
+                case Terrain.Fence: return "fence (blocks movement, not sight)";
+                case Terrain.Tree: return "tree (blocks movement and sight)";
+                case Terrain.DeepWater: return "deep water (fliers only)";
+                case Terrain.Floor: return "floorboards";
+                case Terrain.Bridge: return "bridge";
                 default: return "ground";
             }
         }

@@ -117,7 +117,7 @@ namespace EmberCovenant.Combat
 
         /// <summary>
         /// Steps from every tile to the nearest standing unit of the other team. Water costs 2 and
-        /// each height level past the first adds 1. Rocks are impassable.
+        /// each height level past the first adds 1. Solid terrain and deep water are impassable.
         /// </summary>
         public static int[,] DistanceField(Battle battle, Team team)
         {
@@ -143,8 +143,8 @@ namespace EmberCovenant.Combat
                 foreach (var f in FacingExtensions.All)
                 {
                     var n = p.Step(f);
-                    if (!map.InBounds(n) || map.TerrainAt(n) == Terrain.Rock) continue;
-                    int nd = d[p.X, p.Y] + (map.TerrainAt(n) == Terrain.Water ? 2 : 1)
+                    if (!map.InBounds(n) || !map.TerrainAt(n).CanEnter(false)) continue;
+                    int nd = d[p.X, p.Y] + map.TerrainAt(n).MoveCost(false)
                              + Math.Max(0, Math.Abs(map.HeightAt(n) - map.HeightAt(p)) - 1);
                     if (nd < d[n.X, n.Y])
                     {

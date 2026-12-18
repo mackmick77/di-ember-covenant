@@ -47,6 +47,8 @@ namespace EmberCovenant.Presentation
         private GridPos? _lastHover;
 
         public Battle Battle { get; private set; }
+        /// <summary>The battlefield being fought on (picked on the intro panel).</summary>
+        public Scenario Scenario { get; private set; } = PrototypeScenarios.SaltmarshFord;
         /// <summary>The unit whose turn it is, or null between turns.</summary>
         public BattleUnit Active { get; private set; }
         public Turn Turn { get; private set; }
@@ -89,7 +91,7 @@ namespace EmberCovenant.Presentation
             _views.Clear();
             _log.Clear();
 
-            Battle = PrototypeContent.SaltmarshFord(Party);
+            Battle = Scenario.CreateBattle(Party);
             LastReport = null;
 
             _board = new GameObject("Board").AddComponent<BoardView>();
@@ -107,7 +109,7 @@ namespace EmberCovenant.Presentation
             SelectedAbility = null;
             SelectedTarget = null;
             Busy = false;
-            AddLog("Skirmish at Saltmarsh Ford. Rout the Ashborne!");
+            AddLog($"{Scenario.Title}. Rout the Ashborne!");
         }
 
         /// <summary>Starts the battle loop (from the intro panel).</summary>
@@ -130,6 +132,23 @@ namespace EmberCovenant.Presentation
 
         /// <summary>"Fight again" on the results screen: a fresh battle with the party's new levels and talents.</summary>
         public void PlayAgain() => Restart();
+
+        /// <summary>Before the battle starts, switches to another battlefield.</summary>
+        public void SelectScenario(Scenario scenario)
+        {
+            if (Started || scenario == null || scenario == Scenario) return;
+            Scenario = scenario;
+            NewBattle();
+        }
+
+        /// <summary>From the results screen: back to the intro panel to pick a battlefield.</summary>
+        public void BackToIntro()
+        {
+            StopAllCoroutines();
+            _generation++;
+            Started = false;
+            NewBattle();
+        }
 
         /// <summary>Before the battle starts, rebuilds it so talent or level changes show up at once.</summary>
         public void ApplyPartyToNewBattle()
@@ -638,7 +657,7 @@ namespace EmberCovenant.Presentation
             {
                 case RangeCheck.OutOfReach: return "Out of range.";
                 case RangeCheck.TooSteep: return "Too far up or down for a melee attack (more than 2 levels).";
-                case RangeCheck.Rock: return "Rocks can't be targeted.";
+                case RangeCheck.Rock: return "Rocks, walls, fences and trees can't be targeted.";
                 case RangeCheck.NoLineOfSight: return "In range, but rocks or high ground block the line of sight.";
             }
             switch (ab.Target)

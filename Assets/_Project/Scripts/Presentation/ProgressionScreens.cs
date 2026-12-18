@@ -59,7 +59,8 @@ namespace EmberCovenant.Presentation
 
         // ===================== results =====================
 
-        public void DrawResults(float w, float h, string title, string body, BattleReport report, System.Action playAgain)
+        public void DrawResults(float w, float h, string title, string body, BattleReport report, System.Action playAgain,
+            System.Action chooseBattlefield)
         {
             float pw = Mathf.Min(820, w - 40), ph = Mathf.Min(h - 40, 700);
             var r = new Rect((w - pw) / 2, (h - ph) / 2, pw, ph);
@@ -85,7 +86,8 @@ namespace EmberCovenant.Presentation
                     OpenTalents();
             }
             else if (GUILayout.Button("View talents", _s.BigButton, GUILayout.Height(44))) OpenTalents();
-            if (GUILayout.Button("Fight again (with your new levels)", _s.BigButton, GUILayout.Height(44))) playAgain();
+            if (GUILayout.Button($"Fight again at {_ctl.Scenario.Name}", _s.BigButton, GUILayout.Height(44))) playAgain();
+            if (GUILayout.Button("Choose battlefield", _s.BigButton, GUILayout.Height(44))) chooseBattlefield();
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
