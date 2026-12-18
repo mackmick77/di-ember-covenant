@@ -4,6 +4,7 @@ namespace EmberCovenant.Combat.Content
 {
     /// <summary>
     /// The browser prototype's classes, abilities and map (docs/combat-prototype.md), as C# data.
+    /// The battlefields themselves are in <see cref="PrototypeScenarios"/>.
     /// Every number is a placeholder. In M1 this moves to ScriptableObjects so it can be tuned in the editor.
     /// </summary>
     public static class PrototypeContent
@@ -28,7 +29,7 @@ namespace EmberCovenant.Combat.Content
             ".....gg..ww.", "....rg....ww", "...........w", "............",
         };
 
-        /// <summary>The 4 prototype heroes: save id, name, class and where they start at Saltmarsh Ford.</summary>
+        /// <summary>The 4 prototype heroes: save id, name, class and where they start at Saltmarsh Ford (see <see cref="PrototypeScenarios"/>).</summary>
         public static readonly (string id, string name, string classId, GridPos start, Facing facing)[] StartingHeroes =
         {
             ("wren", "Wren", "warrior", new GridPos(4, 8), Facing.North),
@@ -41,30 +42,8 @@ namespace EmberCovenant.Combat.Content
         /// A fresh Skirmish at Saltmarsh Ford: 4 heroes against 5 Ashborne. Pass the saved party to
         /// field the heroes with their levels and talents; without one they fight at level 1.
         /// </summary>
-        public static Battle SaltmarshFord(Progression.PartyProgress party = null)
-        {
-            var map = BattleMap.FromRows(SaltmarshHeights, SaltmarshTerrain);
-            var c = Classes;
-            var units = new List<BattleUnit>();
-            for (int i = 0; i < StartingHeroes.Length; i++)
-            {
-                var (id, name, classId, start, facing) = StartingHeroes[i];
-                var record = party?.Find(id);
-                units.Add(record != null
-                    ? Progression.HeroFactory.Create(record, i, Team.Heroes, start, facing)
-                    : new BattleUnit(i, name, Team.Heroes, c[classId], start, facing) { HeroId = id });
-            }
-            units.AddRange(new[]
-            {
-                new BattleUnit(4, "Ash Brute", Team.Enemies, c["brute"], new GridPos(9, 2), Facing.South),
-                new BattleUnit(5, "Ash Husk", Team.Enemies, c["husk"], new GridPos(7, 3), Facing.West),
-                new BattleUnit(6, "Cinder Hound", Team.Enemies, c["hound"], new GridPos(5, 1), Facing.South),
-                new BattleUnit(7, "Ash Archer", Team.Enemies, c["archer"], new GridPos(10, 1), Facing.West),
-                new BattleUnit(8, "Ember Wisp", Team.Enemies, c["wisp"], new GridPos(8, 4), Facing.West),
-            });
-            var bag = new Dictionary<string, int> { [KindlingDraught] = 2, [HealingTonic] = 2 };
-            return new Battle(map, units, Abilities, bag);
-        }
+        public static Battle SaltmarshFord(Progression.PartyProgress party = null) =>
+            PrototypeScenarios.SaltmarshFord.CreateBattle(party);
 
         /// <summary>Hero ability ids, including the shared items.</summary>
         public static IEnumerable<string> HeroActions(BattleUnit u)

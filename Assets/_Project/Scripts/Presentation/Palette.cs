@@ -16,6 +16,14 @@ namespace EmberCovenant.Presentation
         public static readonly Color Vent = Hex("#5a3a30");
         public static readonly Color VentGlow = Hex("#ff8a3d");
         public static readonly Color Cliff = Hex("#5b5146");
+        public static readonly Color DeepWater = Hex("#24557d");
+        public static readonly Color Foam = Hex("#dff1ff");
+        public static readonly Color Floor = Hex("#8a6a48");
+        public static readonly Color Wall = Hex("#6e5a44");
+        public static readonly Color Fence = Hex("#8b7355");
+        public static readonly Color Bridge = Hex("#9a7a52");
+        public static readonly Color Trunk = Hex("#5a4632");
+        public static readonly Color Canopy = Hex("#3f6b3a");
 
         public static readonly Color MoveHighlight = Hex("#4aa3ff");
         public static readonly Color TargetHighlight = Hex("#ff9a3d");
@@ -46,7 +54,11 @@ namespace EmberCovenant.Presentation
                 case Terrain.TallGrass: return TallGrass;
                 case Terrain.Rock: return Rock;
                 case Terrain.EmberVent: return Vent;
-                default: return Ground;
+                case Terrain.DeepWater: return DeepWater;
+                case Terrain.Floor: return Floor;
+                case Terrain.Wall: return Wall;
+                case Terrain.Bridge: return Bridge;
+                default: return Ground; // ground, fence and tree tiles show grass under the prop
             }
         }
 

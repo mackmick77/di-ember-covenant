@@ -11,7 +11,7 @@ namespace EmberCovenant.Presentation.Editor
     {
         public const string ScenePath = "Assets/_Project/Scenes/SaltmarshFord.unity";
 
-        [MenuItem("Ember Covenant/Open Saltmarsh Ford Battle", priority = 0)]
+        [MenuItem("Ember Covenant/Open Battle Scene", priority = 0)]
         public static void Open()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -19,7 +19,7 @@ namespace EmberCovenant.Presentation.Editor
             else EditorSceneManager.OpenScene(ScenePath);
         }
 
-        [MenuItem("Ember Covenant/Play Saltmarsh Ford Battle", priority = 1)]
+        [MenuItem("Ember Covenant/Play Battle", priority = 1)]
         public static void Play()
         {
             Open();

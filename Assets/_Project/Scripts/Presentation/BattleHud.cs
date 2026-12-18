@@ -62,7 +62,7 @@ namespace EmberCovenant.Presentation
             if (outcome == BattleOutcome.Victory)
             {
                 _endTitle = "Victory";
-                _endBody = $"The ford is held after {turns} turns. " + (heroesDown > 0
+                _endBody = $"{_ctl.Scenario.VictoryLine} after {turns} turns. " + (heroesDown > 0
                     ? $"{heroesDown} hero{(heroesDown > 1 ? "es" : "")} ended the battle as embers and would need rekindling in town."
                     : "Every hero is still standing.");
             }
@@ -431,13 +431,15 @@ namespace EmberCovenant.Presentation
 
         private void DrawIntro(float w, float h)
         {
-            var r = new Rect((w - 560) / 2, (h - 560) / 2, 560, 560);
+            var r = new Rect((w - 600) / 2, (h - 680) / 2, 600, 680);
             GUILayout.BeginArea(r, _panel);
-            GUILayout.Label("Skirmish at Saltmarsh Ford", _bigTitle);
+            GUILayout.Label(_ctl.Scenario.Title, _bigTitle);
+            DrawScenarioPicker();
             GUILayout.Label(
-                "Four heroes must rout five Ashborne at the river ford. Turn order runs on a charge-time timeline (top bar). " +
+                "Turn order runs on a charge-time timeline (top bar). " +
                 "On a hero's turn, move and act once each in either order, then pick a facing.\n\n" +
-                "- Click your unit (or Move) to see where it can go. Water costs 2 move; climbing is limited by Jump.\n" +
+                "- Click your unit (or Move) to see where it can go. Water costs 2 move; climbing is limited by Jump. " +
+                "Walls, fences, trees and deep water block the way; arrows and spells fly over fences and water.\n" +
                 "- Pick an ability, click a target to preview hit chance and damage, then Confirm.\n" +
                 "- Attacks from the side or behind hit more often. Melee gains damage from high ground.\n" +
                 "- Fallen heroes become embers. Rekindle them within 3 of their turns or they leave the battle.\n" +
@@ -454,6 +456,24 @@ namespace EmberCovenant.Presentation
             GUILayout.EndArea();
         }
 
+        /// <summary>Battlefield buttons (only before the battle starts) and the chosen one's description.</summary>
+        private void DrawScenarioPicker()
+        {
+            if (!_ctl.Started)
+            {
+                GUILayout.BeginHorizontal();
+                foreach (var s in PrototypeScenarios.All)
+                {
+                    string label = s == _ctl.Scenario ? $"<color=#ffd25a><b>● {s.Name}</b></color>" : s.Name;
+                    if (GUILayout.Button(label, _button, GUILayout.Height(34))) _ctl.SelectScenario(s);
+                }
+                GUILayout.EndHorizontal();
+            }
+            int foes = _ctl.Battle.Units.Count(u => u.Team == Team.Enemies);
+            GUILayout.Label($"{_ctl.Scenario.Blurb} <color=#aab4c4>({foes} Ashborne)</color>", _text);
+            GUILayout.Space(4);
+        }
+
         private void DrawEnd(float w, float h)
         {
             _screens.DrawResults(w, h, _endTitle, _endBody, _ctl.LastReport, () =>
@@ -461,6 +481,12 @@ namespace EmberCovenant.Presentation
                 _showEnd = false;
                 _floats.Clear();
                 _ctl.PlayAgain();
+            }, () =>
+            {
+                _showEnd = false;
+                _floats.Clear();
+                _ctl.BackToIntro();
+                _showIntro = true;
             });
         }
 

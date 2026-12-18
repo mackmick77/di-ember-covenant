@@ -13,7 +13,7 @@ docs/                         Design documents (start with docs/README.md)
 prototype/browser/            The playable HTML combat prototype the Unity port follows
 Assets/_Project/              Everything we make lives under here
   Scripts/Combat/             Pure C# combat rules: no UnityEngine references (asmdef enforces it)
-    Content/                  Placeholder classes, abilities and the Saltmarsh Ford map as C# data
+    Content/                  Placeholder classes, abilities and the three battlefields as C# data
     Progression/              XP, levels, talent trees and the save format (pure C# too)
   Scripts/Presentation/       Unity side of the battle: board, units, camera, UI, turn loop
     Editor/                   "Ember Covenant" menu items (open, play or rebuild the battle scene)
@@ -30,8 +30,8 @@ The combat rules are plain C# classes with no Unity dependencies (`Battle`, `Tur
 ## Play the battle in Unity
 
 1. Open the project in Unity 6.7 and let it finish importing.
-2. Open **`Assets/_Project/Scenes/SaltmarshFord.unity`** (Project window), or use the menu **Ember Covenant > Open Saltmarsh Ford Battle**.
-3. Press **Play**, then **Start battle**.
+2. Open **`Assets/_Project/Scenes/SaltmarshFord.unity`** (Project window), or use the menu **Ember Covenant > Open Battle Scene**.
+3. Press **Play**, pick a battlefield (Saltmarsh Ford, Hollis Farm or Veilfall; see [docs/maps.md](docs/maps.md)), then **Start battle**.
 4. After the battle, the results screen shows each hero's XP, level-ups and talent points. Click **Spend talent points**, pick a hero tab and click a green talent, then **Done** and **Fight again**. Progress is saved, so leveled heroes stay leveled next time you press Play. Details: [docs/progression-prototype.md](docs/progression-prototype.md).
 
 Testing shortcuts (Editor and development builds only): **Test: Auto win** (bottom right, during a battle) makes every enemy crumble and goes straight to the results screen; the talent screen has **Dev: +100 XP to every hero**.

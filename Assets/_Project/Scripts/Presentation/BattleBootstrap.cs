@@ -5,7 +5,7 @@ namespace EmberCovenant.Presentation
     /// <summary>
     /// Put this on one empty GameObject in a scene and press Play. It builds everything the battle
     /// needs at runtime (camera, light, board, units, UI), so the scene file stays tiny and nothing
-    /// depends on hand-wired prefabs. The SaltmarshFord scene is just this component.
+    /// depends on hand-wired prefabs. The SaltmarshFord scene is just this component; the battlefield is picked on the intro panel.
     /// </summary>
     public sealed class BattleBootstrap : MonoBehaviour
     {

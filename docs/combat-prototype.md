@@ -134,7 +134,7 @@ Speed is a separate stat in the prototype; the GDD derives it from Agility and g
 
 ### Map
 
-Height (0–3) and terrain per row, y = 0 at the top (north). Terrain: `.` ground, `w` water, `g` tall grass, `r` rock, `v` ember vent.
+Height (0–3) and terrain per row, y = 0 at the top (north). Terrain: `.` ground, `w` water, `g` tall grass, `r` rock, `v` ember vent. The Unity prototype adds two more maps and more terrain; see [maps.md](maps.md).
 
 ```
 height          terrain

@@ -12,9 +12,9 @@ namespace EmberCovenant.Combat
         OutOfReach,
         /// <summary>Melee can't reach more than 2 height levels up or down.</summary>
         TooSteep,
-        /// <summary>Rocks can't be targeted.</summary>
+        /// <summary>Solid terrain (rocks, walls, fences, trees) can't be targeted.</summary>
         Rock,
-        /// <summary>Within distance, but rocks or higher ground block the line.</summary>
+        /// <summary>Within distance, but rocks, walls, trees or higher ground block the line.</summary>
         NoLineOfSight,
     }
 
@@ -188,7 +188,7 @@ namespace EmberCovenant.Combat
             int max = MaxRangeFor(u, ab) + (ab.IsRangedWeapon ? Math.Max(0, dh) : 0);
             if (dist < ab.MinRange || dist > max) return RangeCheck.OutOfReach;
             if (ab.IsMelee && Math.Abs(dh) > 2) return RangeCheck.TooSteep;
-            if (Map.TerrainAt(target) == Terrain.Rock) return RangeCheck.Rock;
+            if (Map.TerrainAt(target).IsSolid()) return RangeCheck.Rock;
             if (ab.NeedsLineOfSight && dist > 1 && !Map.HasLineOfSight(u.Position, target)) return RangeCheck.NoLineOfSight;
             return RangeCheck.InRange;
         }
@@ -285,8 +285,8 @@ namespace EmberCovenant.Combat
                     var n = c.Position.Step(f);
                     if (!Map.InBounds(n)) continue;
                     var t = Map.TerrainAt(n);
-                    if (t == Terrain.Rock) continue;
-                    int cost = t == Terrain.Water && !u.Class.Flies ? 2 : 1;
+                    if (!t.CanEnter(u.Class.Flies)) continue;
+                    int cost = t.MoveCost(u.Class.Flies);
                     if (cost > c.MoveLeft) continue;
                     int up = Map.HeightAt(n) - Map.HeightAt(c.Position);
                     if (up > jump || -up > jump + 1) continue;
