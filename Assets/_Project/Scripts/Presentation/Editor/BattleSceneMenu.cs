@@ -19,7 +19,7 @@ namespace EmberCovenant.Presentation.Editor
             else EditorSceneManager.OpenScene(ScenePath);
         }
 
-        [MenuItem("Ember Covenant/Play Battle", priority = 1)]
+        [MenuItem("Ember Covenant/Play", priority = 1)]
         public static void Play()
         {
             Open();
@@ -30,7 +30,7 @@ namespace EmberCovenant.Presentation.Editor
         public static void DeleteSave()
         {
             if (!EditorUtility.DisplayDialog("Delete saved progress?",
-                    "All heroes go back to level 1 with no talents. This can't be undone.\n\n" + ProgressStore.FilePath,
+                    "All heroes go back to level 1 with no talents, and the town loses its gear and materials. This can't be undone.\n\n" + ProgressStore.FilePath,
                     "Delete", "Cancel"))
                 return;
             ProgressStore.Delete();
@@ -59,7 +59,7 @@ namespace EmberCovenant.Presentation.Editor
                 scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
                 EditorBuildSettings.scenes = scenes.ToArray();
             }
-            Debug.Log($"Ember Covenant: saved {ScenePath}. Press Play to start the battle.");
+            Debug.Log($"Ember Covenant: saved {ScenePath}. Press Play to start in Lanternfall.");
         }
     }
 }

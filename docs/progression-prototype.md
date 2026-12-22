@@ -84,7 +84,7 @@ The GDD names the branches (Shadow, Duelist, Scavenger) but not the talents. Sca
 
 ## Save file
 
-Progress is saved after every battle and every talent change, as plain text in Unity's persistent data folder (`ember-covenant-save.txt`; on Windows under `%USERPROFILE%\AppData\LocalLow\<company>\<product>`). Use **Ember Covenant > Show Save File** to find it and **Ember Covenant > Delete Saved Progress** (or **Start over** on the intro panel) to begin again at level 1. An unreadable save is renamed to `.bad` rather than deleted.
+Progress is saved after every battle, every talent change and every change in town (see [town-prototype.md](town-prototype.md#save-file)), as plain text in Unity's persistent data folder (`ember-covenant-save.txt`; on Windows under `%USERPROFILE%\AppData\LocalLow\<company>\<product>`). Use **Ember Covenant > Show Save File** to find it and **Ember Covenant > Delete Saved Progress** (or **Start over** on the intro panel) to begin again at level 1. An unreadable save is renamed to `.bad` rather than deleted.
 
 ## Not in this build yet
 

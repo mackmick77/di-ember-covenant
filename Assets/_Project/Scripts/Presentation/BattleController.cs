@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using EmberCovenant.Combat;
 using EmberCovenant.Combat.Content;
+using EmberCovenant.Combat.Crafting;
 using EmberCovenant.Combat.Progression;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -25,7 +26,8 @@ namespace EmberCovenant.Presentation
     }
 
     /// <summary>
-    /// Runs one battle: the timeline loop, the player's turn state machine, enemy turns and the
+    /// Runs the game between two places: Lanternfall (the base) and one battle at a time. For a battle:
+    /// the timeline loop, the player's turn state machine, enemy turns and the
     /// animations between them. All rules live in <see cref="Battle"/> and <see cref="Turn"/>;
     /// this class only decides what to ask the core and what to show.
     /// </summary>
@@ -66,10 +68,18 @@ namespace EmberCovenant.Presentation
         public BattleCamera Camera => _camera;
         public Dictionary<GridPos, PathNode> Reach { get; private set; }
 
-        /// <summary>The saved heroes: levels, stats and talents. Loaded once, saved after every change.</summary>
+        /// <summary>The player is in Lanternfall; the battlefield is hidden.</summary>
+        public bool InTown { get; private set; }
+        public TownView Town { get; private set; }
+        /// <summary>The building under the pointer while in town, if any.</summary>
+        public TownBuilding HoveredBuilding { get; private set; }
+
+        /// <summary>The saved game: heroes (levels, talents, gear) and the town. Loaded once, saved after every change.</summary>
         public PartyProgress Party { get; private set; }
         /// <summary>XP and level-ups from the last finished battle, for the results screen.</summary>
         public BattleReport LastReport { get; private set; }
+        /// <summary>Materials brought home from the last finished battle.</summary>
+        public IReadOnlyList<(string material, int amount)> LastLoot { get; private set; } = new List<(string, int)>();
         /// <summary>A problem with the save file worth telling the player about, or null.</summary>
         public string SaveNotice { get; private set; }
 
@@ -79,6 +89,8 @@ namespace EmberCovenant.Presentation
             _hud = hud;
             Party = ProgressStore.Load(out var notice);
             SaveNotice = notice;
+            Town = TownView.Create(transform);
+            InTown = true;
             NewBattle();
         }
 
@@ -102,7 +114,7 @@ namespace EmberCovenant.Presentation
             _unitRoot.SetParent(transform, false);
             foreach (var u in Battle.Units) _views[u] = UnitView.Create(u, _board, _unitRoot);
 
-            _camera.Focus(_board.Center, 7.5f);
+            ShowPlace();
             Active = null;
             Turn = null;
             Mode = PlayerMode.None;
@@ -110,6 +122,35 @@ namespace EmberCovenant.Presentation
             SelectedTarget = null;
             Busy = false;
             AddLog($"{Scenario.Title}. Rout the Ashborne!");
+        }
+
+        /// <summary>Shows the town or the battlefield, whichever the player is at, and points the camera at it.</summary>
+        private void ShowPlace()
+        {
+            Town.gameObject.SetActive(InTown);
+            _board.gameObject.SetActive(!InTown);
+            _unitRoot.gameObject.SetActive(!InTown);
+            HoveredBuilding = null;
+            if (InTown) _camera.Focus(Town.Center, 8.4f);
+            else _camera.Focus(_board.Center, 7.5f);
+        }
+
+        /// <summary>From the results screen or the intro panel: back to Lanternfall.</summary>
+        public void EnterTown()
+        {
+            StopAllCoroutines();
+            _generation++;
+            Started = false;
+            InTown = true;
+            NewBattle();
+        }
+
+        /// <summary>Out to the battlefield, with the party's current gear and items. The intro panel starts the battle.</summary>
+        public void LeaveTown()
+        {
+            if (!InTown) return;
+            InTown = false;
+            NewBattle();
         }
 
         /// <summary>Starts the battle loop (from the intro panel).</summary>
@@ -141,15 +182,6 @@ namespace EmberCovenant.Presentation
             NewBattle();
         }
 
-        /// <summary>From the results screen: back to the intro panel to pick a battlefield.</summary>
-        public void BackToIntro()
-        {
-            StopAllCoroutines();
-            _generation++;
-            Started = false;
-            NewBattle();
-        }
-
         /// <summary>Before the battle starts, rebuilds it so talent or level changes show up at once.</summary>
         public void ApplyPartyToNewBattle()
         {
@@ -168,6 +200,57 @@ namespace EmberCovenant.Presentation
         public void ResetTalents(HeroRecord hero)
         {
             TalentRules.Reset(hero, PrototypeTalents.TreeFor(hero.ClassId));
+            SaveParty();
+        }
+
+        // ---------- town (called by the town screens) ----------
+
+        /// <summary>Crafts and saves. Null if the crafter can't make it right now.</summary>
+        public CraftResult Craft(Recipe recipe, IReadOnlyList<string> modifierIds)
+        {
+            if (Workshop.Check(Party.Town, recipe, modifierIds) != CraftCheck.CanCraft) return null;
+            var result = Workshop.Craft(Party.Town, recipe, _rng, modifierIds);
+            SaveParty();
+            return result;
+        }
+
+        /// <summary>Adds a modifier to finished gear. Returns the crafter levels gained.</summary>
+        public int AddModifier(GearItem item, string modifierId)
+        {
+            if (Workshop.CheckAddModifier(Party.Town, item, modifierId) != CraftCheck.CanCraft) return 0;
+            int levels = Workshop.AddModifier(Party.Town, item, modifierId);
+            SaveParty();
+            return levels;
+        }
+
+        public void RemoveModifier(GearItem item, string modifierId)
+        {
+            Workshop.RemoveModifier(item, modifierId);
+            SaveParty();
+        }
+
+        public void Salvage(GearItem item)
+        {
+            Workshop.Salvage(Party.Town, item);
+            SaveParty();
+        }
+
+        public void Equip(HeroRecord hero, GearItem item)
+        {
+            Equipment.Equip(Party, hero, item);
+            SaveParty();
+        }
+
+        public void Unequip(HeroRecord hero, GearSlot slot)
+        {
+            Equipment.Unequip(Party, hero, slot);
+            SaveParty();
+        }
+
+        /// <summary>Testing aid: some of every material.</summary>
+        public void DevGiveMaterials(int amount)
+        {
+            foreach (var id in PrototypeCrafting.Materials.Keys) Party.Town.AddMaterial(id, amount);
             SaveParty();
         }
 
@@ -282,6 +365,7 @@ namespace EmberCovenant.Presentation
             yield return Pause(0.7f);
             if (generation != _generation) yield break;
             LastReport = BattleRewards.Award(Party, Battle);
+            LastLoot = BattleSupplies.BringHome(Party, Battle, _rng);
             SaveParty();
             _hud.ShowEnd(Battle.Outcome, Battle.TurnNumber,
                 Battle.Units.Count(x => x.Team == Team.Heroes && (x.IsDown || x.IsFaded)));
@@ -533,6 +617,11 @@ namespace EmberCovenant.Presentation
         private void Update()
         {
             if (Battle == null) return;
+            if (InTown)
+            {
+                UpdateTown();
+                return;
+            }
             UpdateHover();
             if (!Started || Busy || !IsPlayerTurn) return;
 
@@ -556,6 +645,22 @@ namespace EmberCovenant.Presentation
                 else if (kb.leftArrowKey.wasPressedThisFrame) dir = Vector2.left;
                 if (dir.HasValue) ChooseFacing(_camera.ScreenDirectionToFacing(dir.Value));
             }
+        }
+
+        /// <summary>
+        /// Hover and click on buildings. Clicks count on release, so the press can't also hit a button
+        /// on the screen that opens.
+        /// </summary>
+        private void UpdateTown()
+        {
+            HoveredBuilding = null;
+            var pointer = Pointer.current;
+            if (pointer == null) return;
+            var pos = pointer.position.ReadValue();
+            if (_hud.IsPointerOverHud(pos)) return;
+            if (Physics.Raycast(_camera.Camera.ScreenPointToRay(pos), out var hit, 500f))
+                HoveredBuilding = hit.collider.GetComponentInParent<TownBuilding>();
+            if (HoveredBuilding != null && pointer.press.wasReleasedThisFrame) _hud.VisitBuilding(HoveredBuilding);
         }
 
         private void UpdateHover()

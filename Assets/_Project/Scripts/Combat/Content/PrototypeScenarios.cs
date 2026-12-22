@@ -34,7 +34,7 @@ namespace EmberCovenant.Combat.Content
                 ("Ash Archer", "archer", new GridPos(10, 1), Facing.West),
                 ("Ember Wisp", "wisp", new GridPos(8, 4), Facing.West),
             },
-            Bag = new Dictionary<string, int> { [PrototypeContent.KindlingDraught] = 2, [PrototypeContent.HealingTonic] = 2 },
+            Bag = new Dictionary<string, int> { [PrototypeContent.KindlingDraught] = 1, [PrototypeContent.HealingTonic] = 1 },
         };
 
         /// <summary>
@@ -97,7 +97,7 @@ namespace EmberCovenant.Combat.Content
                 ("Ash Archer", "archer", new GridPos(1, 1), Facing.South),
                 ("Ember Wisp", "wisp", new GridPos(6, 1), Facing.South),
             },
-            Bag = new Dictionary<string, int> { [PrototypeContent.KindlingDraught] = 2, [PrototypeContent.HealingTonic] = 2 },
+            Bag = new Dictionary<string, int> { [PrototypeContent.KindlingDraught] = 1, [PrototypeContent.HealingTonic] = 1 },
         };
 
         /// <summary>
@@ -160,7 +160,7 @@ namespace EmberCovenant.Combat.Content
                 ("Ash Archer", "archer", new GridPos(10, 3), Facing.West),
                 ("Ember Wisp", "wisp", new GridPos(6, 3), Facing.South),
             },
-            Bag = new Dictionary<string, int> { [PrototypeContent.KindlingDraught] = 2, [PrototypeContent.HealingTonic] = 2 },
+            Bag = new Dictionary<string, int> { [PrototypeContent.KindlingDraught] = 1, [PrototypeContent.HealingTonic] = 1 },
         };
 
         /// <summary>Every battlefield, in the order the picker shows them.</summary>

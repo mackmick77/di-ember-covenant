@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using EmberCovenant.Combat.Content;
+using EmberCovenant.Combat.Crafting;
 
 namespace EmberCovenant.Combat.Progression
 {
@@ -10,9 +12,14 @@ namespace EmberCovenant.Combat.Progression
     /// Reads and writes <see cref="PartyProgress"/> as plain text, so a save can be opened and fixed in
     /// any text editor and needs no JSON library. The presentation layer decides where the file lives.
     /// <code>
-    /// version=1
+    /// version=2
     /// battles=3
     /// victories=2
+    /// material.iron=4
+    /// item.tonic=2
+    /// crafter.hilde.level=2
+    /// crafter.hilde.xp=5
+    /// gear=ironsword|1|normal|keen
     ///
     /// [hero wren]
     /// name=Wren
@@ -23,12 +30,14 @@ namespace EmberCovenant.Combat.Progression
     /// classLevel.warrior=3
     /// classXp.warrior=20
     /// talent.warrior.bulwark=2
+    /// wears=ironplate|2|masterwork|vital
     /// </code>
-    /// Unknown keys are ignored, so older builds can read newer saves.
+    /// Gear is recipe|modifier slots|normal or masterwork|modifiers. Version 1 saves (before the town)
+    /// get a fresh town. Unknown keys are ignored, so older builds can read newer saves.
     /// </summary>
     public static class SaveFormat
     {
-        public const int Version = 1;
+        public const int Version = 2;
 
         public static string Write(PartyProgress party)
         {
@@ -37,6 +46,14 @@ namespace EmberCovenant.Combat.Progression
             sb.Append($"version={Version}\n");
             sb.Append($"battles={party.BattlesFought}\n");
             sb.Append($"victories={party.Victories}\n");
+            var town = party.Town;
+            foreach (var id in PrototypeCrafting.Materials.Keys.Where(m => town.MaterialCount(m) > 0))
+                sb.Append($"material.{id}={Num(town.MaterialCount(id))}\n");
+            foreach (var kv in town.Items.Where(k => k.Value > 0).OrderBy(k => k.Key, StringComparer.Ordinal))
+                sb.Append($"item.{kv.Key}={Num(kv.Value)}\n");
+            foreach (var c in town.Crafters)
+                sb.Append($"crafter.{c.Id}.level={Num(c.Level)}\ncrafter.{c.Id}.xp={Num(c.Xp)}\n");
+            foreach (var g in town.Armory) sb.Append($"gear={WriteGear(g)}\n");
             foreach (var h in party.Heroes)
             {
                 sb.Append($"\n[hero {h.Id}]\n");
@@ -53,6 +70,7 @@ namespace EmberCovenant.Combat.Progression
                 foreach (var kv in h.ClassXp.OrderBy(k => k.Key, StringComparer.Ordinal)) sb.Append($"classXp.{kv.Key}={Num(kv.Value)}\n");
                 foreach (var kv in h.Talents.Where(k => k.Value > 0).OrderBy(k => k.Key, StringComparer.Ordinal))
                     sb.Append($"talent.{kv.Key}={Num(kv.Value)}\n");
+                foreach (var kv in h.Gear.OrderBy(k => k.Key)) sb.Append($"wears={WriteGear(kv.Value)}\n");
             }
             return sb.ToString();
         }
@@ -65,6 +83,8 @@ namespace EmberCovenant.Combat.Progression
         {
             var party = new PartyProgress();
             HeroRecord hero = null;
+            int version = 0;
+            var worn = new List<(HeroRecord hero, GearItem item)>();
             int lineNo = 0;
             foreach (var raw in (text ?? "").Split('\n'))
             {
@@ -91,9 +111,14 @@ namespace EmberCovenant.Combat.Progression
                 {
                     switch (key)
                     {
-                        case "version": Int(value, lineNo); break; // newer versions: read what we know
+                        case "version": version = Int(value, lineNo); break; // newer versions: read what we know
                         case "battles": party.BattlesFought = Int(value, lineNo); break;
                         case "victories": party.Victories = Int(value, lineNo); break;
+                        case "gear":
+                            var spare = ReadGear(value, lineNo);
+                            if (spare != null) party.Town.Armory.Add(spare);
+                            break;
+                        default: ReadTownKey(party.Town, key, value, lineNo); break;
                     }
                     continue;
                 }
@@ -108,6 +133,10 @@ namespace EmberCovenant.Combat.Progression
                         var p = value.Split(',').Select(v => Int(v.Trim(), lineNo)).ToList();
                         while (p.Count < 10) p.Add(0);
                         hero.Gains = new UnitStats(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+                        break;
+                    case "wears":
+                        var item = ReadGear(value, lineNo);
+                        if (item != null) worn.Add((hero, item));
                         break;
                     default:
                         if (key.StartsWith("classLevel."))
@@ -126,8 +155,43 @@ namespace EmberCovenant.Combat.Progression
             foreach (var h in party.Heroes)
                 if (string.IsNullOrEmpty(h.ClassId) || !Content.PrototypeContent.Classes.ContainsKey(h.ClassId))
                     throw new FormatException($"Hero '{h.Id}' has an unknown class '{h.ClassId}'.");
+            // Gear a hero can't wear (hand-edited saves) goes to the armory instead of getting lost.
+            foreach (var (h, item) in worn)
+                if (item.FitsClass(h.ClassId) && !h.Gear.ContainsKey(item.Slot)) h.Gear[item.Slot] = item;
+                else party.Town.Armory.Add(item);
+            if (version < 2) party.Town = TownState.NewTown();
             party.AddMissingStartingHeroes();
             return party;
+        }
+
+        private static void ReadTownKey(TownState town, string key, string value, int lineNo)
+        {
+            var parts = key.Split('.');
+            if (parts.Length == 2 && parts[0] == "material" && PrototypeCrafting.Materials.ContainsKey(parts[1]))
+                town.Materials[parts[1]] = Math.Max(0, Int(value, lineNo));
+            else if (parts.Length == 2 && parts[0] == "item" && PrototypeContent.Abilities.TryGetValue(parts[1], out var ab) && ab.ItemId != null)
+                town.Items[parts[1]] = Math.Max(0, Int(value, lineNo));
+            else if (parts.Length == 3 && parts[0] == "crafter" && PrototypeCrafting.Crafters.ContainsKey(parts[1]))
+            {
+                var c = town.Crafter(parts[1]);
+                if (parts[2] == "level") c.Level = Math.Max(1, Math.Min(Workshop.MaxCrafterLevel, Int(value, lineNo)));
+                else if (parts[2] == "xp") c.Xp = Math.Max(0, Int(value, lineNo));
+            }
+        }
+
+        private static string WriteGear(GearItem g) =>
+            $"{g.RecipeId}|{Num(g.ModifierSlots)}|{(g.IsMasterwork ? "masterwork" : "normal")}|{string.Join(",", g.Modifiers)}";
+
+        /// <summary>Null for gear this build doesn't know. Unknown or misplaced modifiers are dropped.</summary>
+        private static GearItem ReadGear(string value, int lineNo)
+        {
+            var p = value.Split('|');
+            if (p.Length < 2) throw new FormatException($"Line {lineNo}: '{value}' is not a piece of gear.");
+            int slots = Math.Max(0, Math.Min(5, Int(p[1].Trim(), lineNo)));
+            if (!PrototypeCrafting.Recipes.TryGetValue(p[0].Trim(), out var r) || !r.IsGear) return null;
+            var mods = (p.Length > 3 ? p[3] : "").Split(',').Select(m => m.Trim())
+                .Where(m => PrototypeCrafting.Modifiers.TryGetValue(m, out var d) && d.Slot == r.Slot).Distinct().Take(slots);
+            return new GearItem(r.Id, slots, p.Length > 2 && p[2].Trim() == "masterwork", mods);
         }
 
         private static string Num(int v) => v.ToString(CultureInfo.InvariantCulture);

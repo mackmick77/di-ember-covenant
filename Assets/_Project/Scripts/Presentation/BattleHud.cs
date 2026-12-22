@@ -32,6 +32,7 @@ namespace EmberCovenant.Presentation
 
         private readonly HudStyles _styles = new HudStyles();
         private ProgressionScreens _screens;
+        private TownScreens _town;
         private bool _confirmStartOver;
         private GUIStyle _panel, _title, _text, _small, _hint, _button, _chip, _float, _label, _bigTitle;
         private Texture2D _chipHero, _chipEnemy, _chipNow, _barBack, _white;
@@ -48,6 +49,22 @@ namespace EmberCovenant.Presentation
         {
             _ctl = controller;
             _screens = new ProgressionScreens(controller, _styles);
+            _town = new TownScreens(controller, _styles, _screens, () =>
+            {
+                _ctl.LeaveTown();
+                _showIntro = true;
+            });
+        }
+
+        /// <summary>A building in town was clicked.</summary>
+        public void VisitBuilding(TownBuilding building) => _town.Open(building.Place, building.CrafterId);
+
+        private void ReturnToTown()
+        {
+            _showEnd = false;
+            _confirmStartOver = false;
+            _floats.Clear();
+            _ctl.EnterTown();
         }
 
         public void Float(UnitView view, string text, Color color)
@@ -63,20 +80,21 @@ namespace EmberCovenant.Presentation
             {
                 _endTitle = "Victory";
                 _endBody = $"{_ctl.Scenario.VictoryLine} after {turns} turns. " + (heroesDown > 0
-                    ? $"{heroesDown} hero{(heroesDown > 1 ? "es" : "")} ended the battle as embers and would need rekindling in town."
+                    ? $"{heroesDown} hero{(heroesDown > 1 ? "es" : "")} ended the battle as embers and are rekindled back in town."
                     : "Every hero is still standing.");
             }
             else
             {
                 _endTitle = "Defeat";
-                _endBody = "Every hero has fallen. In the full game you would retry or return to Lanternfall, keeping XP but no loot.";
+                _endBody = "Every hero has fallen. You keep the XP but bring home no materials.";
             }
         }
 
         /// <summary>True when a screen point (pixels, origin bottom-left, as the Input System reports it) is over a panel.</summary>
         public bool IsPointerOverHud(Vector2 screenPos)
         {
-            if (_showIntro || _showEnd || (_screens != null && _screens.ShowTalents)) return true;
+            if (_screens != null && _screens.ShowTalents) return true;
+            if (_ctl.InTown ? _town.IsPanelOpen : _showIntro || _showEnd) return true;
             var gui = new Vector2(screenPos.x, Screen.height - screenPos.y) / _scale;
             foreach (var r in _blockers) if (r.Contains(gui)) return true;
             return false;
@@ -105,15 +123,28 @@ namespace EmberCovenant.Presentation
 
             if (Event.current.type == EventType.Layout) _pendingBlockers.Clear();
 
-            DrawWorldLabels();
-            DrawTimeline(w);
-            DrawLeftPanel();
-            DrawRightPanel(w, h);
-            DrawCornerButtons(w, h);
+            // Buttons can switch screens mid-event; finish this event on the screens it began with.
+            bool inTown = _ctl.InTown, panel = _town.IsPanelOpen, talents = _screens.ShowTalents, intro = _showIntro, end = _showEnd;
+            if (inTown)
+            {
+                if (!talents && !panel) _town.DrawTown(w, h, ToGui, BlockRect);
+            }
+            else
+            {
+                DrawWorldLabels();
+                DrawTimeline(w);
+                DrawLeftPanel();
+                DrawRightPanel(w, h);
+                DrawCornerButtons(w, h);
+            }
 
-            if (_screens.ShowTalents) _screens.DrawTalents(w, h);
-            else if (_showIntro) DrawIntro(w, h);
-            else if (_showEnd) DrawEnd(w, h);
+            if (talents) _screens.DrawTalents(w, h);
+            else if (inTown)
+            {
+                if (panel) _town.DrawPanel(w, h);
+            }
+            else if (intro) DrawIntro(w, h);
+            else if (end) DrawEnd(w, h);
 
             if (Event.current.type == EventType.Repaint)
             {
@@ -291,6 +322,7 @@ namespace EmberCovenant.Presentation
             foreach (var id in PrototypeContent.HeroActions(u))
             {
                 var ab = _ctl.Battle.Ability(id);
+                if (id == PrototypeContent.Firepot && !_ctl.Battle.CanUse(u, ab)) continue; // only listed when you brought some
                 var label = new StringBuilder(ab.Name);
                 int ep = _ctl.Battle.EpCostFor(u, ab), delay = _ctl.Battle.DelayFor(u, ab);
                 if (ep > 0) label.Append($"  -  {ep} EP");
@@ -444,15 +476,18 @@ namespace EmberCovenant.Presentation
                 "- Attacks from the side or behind hit more often. Melee gains damage from high ground.\n" +
                 "- Fallen heroes become embers. Rekindle them within 3 of their turns or they leave the battle.\n" +
                 "- Q / E or the buttons rotate the camera. Mouse wheel zooms. Esc goes back.\n" +
-                "- After the battle, heroes earn XP, level up and get talent points. Progress is saved.", _text);
+                "- After the battle, heroes earn XP, level up and get talent points. Beaten enemies leave materials for your crafters.", _text);
             GUILayout.Space(8);
             DrawPartySummary();
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button(_ctl.Started ? "Back to battle" : "Start battle", _button, GUILayout.Height(40)))
+            GUILayout.BeginHorizontal();
+            if (!_ctl.Started && GUILayout.Button("Back to Lanternfall", _button, GUILayout.Width(180), GUILayout.Height(40))) ReturnToTown();
+            if (GUILayout.Button(_ctl.Started ? "Back to battle" : "Start battle", _styles.BigButton, GUILayout.Height(40)))
             {
                 _showIntro = false;
                 _ctl.Begin();
             }
+            GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
 
@@ -481,13 +516,7 @@ namespace EmberCovenant.Presentation
                 _showEnd = false;
                 _floats.Clear();
                 _ctl.PlayAgain();
-            }, () =>
-            {
-                _showEnd = false;
-                _floats.Clear();
-                _ctl.BackToIntro();
-                _showIntro = true;
-            });
+            }, ReturnToTown);
         }
 
         /// <summary>The intro panel's party section: levels, points to spend, talents and start over.</summary>
@@ -523,7 +552,7 @@ namespace EmberCovenant.Presentation
                 }
                 GUILayout.EndHorizontal();
             }
-            else GUILayout.Label("<color=#8a93a3>Talents can be changed before a battle or on the results screen.</color>", _small);
+            else GUILayout.Label("<color=#8a93a3>Talents can be changed in town or on the results screen.</color>", _small);
         }
 
         // ---------- styles ----------
