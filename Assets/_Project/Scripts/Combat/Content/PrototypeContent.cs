@@ -11,6 +11,7 @@ namespace EmberCovenant.Combat.Content
     {
         public const string KindlingDraught = "draught";
         public const string HealingTonic = "tonic";
+        public const string Firepot = "firepot";
 
         public static IReadOnlyDictionary<string, AbilityDefinition> Abilities { get; } = BuildAbilities();
         public static IReadOnlyDictionary<string, ClassDefinition> Classes { get; } = BuildClasses();
@@ -51,6 +52,7 @@ namespace EmberCovenant.Combat.Content
             foreach (var a in u.Class.Abilities) yield return a;
             yield return KindlingDraught;
             yield return HealingTonic;
+            yield return Firepot;
         }
 
         private static Dictionary<string, ClassDefinition> BuildClasses()
@@ -138,6 +140,8 @@ namespace EmberCovenant.Combat.Content
                     Target = TargetKind.Ember, MinRange = 1, MaxRange = 1, ItemId = KindlingDraught },
                 new AbilityDefinition { Id = HealingTonic, Name = "Healing Tonic", Kind = AbilityKind.Heal,
                     Target = TargetKind.Ally, FlatAmount = 40, MinRange = 0, MaxRange = 1, ItemId = HealingTonic },
+                new AbilityDefinition { Id = Firepot, Name = "Firepot", Kind = AbilityKind.Magical, Target = TargetKind.Tile,
+                    Shape = AreaShape.Plus, FlatAmount = 34, MinRange = 2, MaxRange = 4, NeedsLineOfSight = true, ItemId = Firepot },
             };
             var d = new Dictionary<string, AbilityDefinition>();
             foreach (var a in list) d[a.Id] = a;

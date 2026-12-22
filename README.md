@@ -14,8 +14,9 @@ prototype/browser/            The playable HTML combat prototype the Unity port 
 Assets/_Project/              Everything we make lives under here
   Scripts/Combat/             Pure C# combat rules: no UnityEngine references (asmdef enforces it)
     Content/                  Placeholder classes, abilities and the three battlefields as C# data
+    Crafting/                 Town rules: materials, crafters, recipes, gear, battle supplies
     Progression/              XP, levels, talent trees and the save format (pure C# too)
-  Scripts/Presentation/       Unity side of the battle: board, units, camera, UI, turn loop
+  Scripts/Presentation/       Unity side: the town, the battle board, units, camera, UI, turn loop
     Editor/                   "Ember Covenant" menu items (open, play or rebuild the battle scene)
   Scenes/SaltmarshFord.unity  The playable battle scene
   Tests/EditMode/             NUnit tests for the combat rules (Unity Test Runner, Edit Mode)
@@ -27,14 +28,15 @@ tools/CombatTests/            .NET project that runs the same tests without Unit
 
 The combat rules are plain C# classes with no Unity dependencies (`Battle`, `Turn`, `BattleMap`, `CombatMath`, `EnemyAi`, and `Progression/` for XP, levels and talents). The presentation layer in `Scripts/Presentation` reads their state and calls `Turn.Move`, `Turn.Act` and `Turn.End`; it never changes rules itself. That keeps the rules testable, and later makes replays and PvP validation possible.
 
-## Play the battle in Unity
+## Play in Unity
 
 1. Open the project in Unity 6.7 and let it finish importing.
 2. Open **`Assets/_Project/Scenes/SaltmarshFord.unity`** (Project window), or use the menu **Ember Covenant > Open Battle Scene**.
-3. Press **Play**, pick a battlefield (Saltmarsh Ford, Hollis Farm or Veilfall; see [docs/maps.md](docs/maps.md)), then **Start battle**.
-4. After the battle, the results screen shows each hero's XP, level-ups and talent points. Click **Spend talent points**, pick a hero tab and click a green talent, then **Done** and **Fight again**. Progress is saved, so leveled heroes stay leveled next time you press Play. Details: [docs/progression-prototype.md](docs/progression-prototype.md).
+3. Press **Play**. You start in **Lanternfall**: click a building to visit a crafter, or the Barracks to equip gear and spend talents ([docs/town-prototype.md](docs/town-prototype.md)).
+4. Click **March to battle**, pick a battlefield (Saltmarsh Ford, Hollis Farm or Veilfall; see [docs/maps.md](docs/maps.md)), then **Start battle**.
+5. After the battle, the results screen shows the materials you found and each hero's XP, level-ups and talent points. Click **Spend talent points**, pick a hero tab and click a green talent, then **Done** and **Fight again** or **Return to Lanternfall**. Progress is saved, so leveled heroes stay leveled next time you press Play. Details: [docs/progression-prototype.md](docs/progression-prototype.md).
 
-Testing shortcuts (Editor and development builds only): **Test: Auto win** (bottom right, during a battle) makes every enemy crumble and goes straight to the results screen; the talent screen has **Dev: +100 XP to every hero**.
+Testing shortcuts (Editor and development builds only): **Test: Auto win** (bottom right, during a battle) makes every enemy crumble and goes straight to the results screen; the talent screen has **Dev: +100 XP to every hero**; the town has **Test: +5 materials**.
 
 Controls: click your unit (or **Move**) to see blue move tiles, click one to move. Pick an ability, click an orange target to preview hit chance and damage, then **Confirm** (or click the target again). After moving and acting, click a gold tile or press an arrow key to choose a facing and end the turn. **Q / E** rotate the camera, the mouse wheel zooms, **Esc** goes back.
 
@@ -48,8 +50,10 @@ The scene holds a single `Battle` object with `BattleBootstrap`; everything else
 | `UnitView` | A placeholder body per unit (shape per class, nose shows facing, ember when down) |
 | `BattleCamera` | Orthographic isometric camera, 90 degree rotation, zoom |
 | `BattleHud` | Turn-order bar, unit card, actions, attack preview, inspect panel, log and intro panel (IMGUI placeholder UI) |
+| `TownView`, `TownBuilding` | Lanternfall as a small diorama with clickable buildings |
+| `TownScreens` | The town's stores bar, workshops and Barracks |
 | `ProgressionScreens` | The post-battle results screen and the talent tree screen |
-| `ProgressStore` | Loads and saves the party's progress file |
+| `ProgressStore` | Loads and saves the party's and the town's progress file |
 
 ## First-time setup (on your computer)
 

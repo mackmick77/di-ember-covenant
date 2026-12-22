@@ -84,7 +84,7 @@ namespace EmberCovenant.Combat
         public AreaShape Shape { get; set; } = AreaShape.Single;
         /// <summary>Damage or heal multiplier on the scaling stat.</summary>
         public double Power { get; set; }
-        /// <summary>Fixed heal amount (items). Used instead of Spirit x Power when above 0.</summary>
+        /// <summary>Fixed heal or damage before mitigation (items). Used instead of stat x Power when above 0.</summary>
         public int FlatAmount { get; set; }
         public int MinRange { get; set; }
         public int MaxRange { get; set; }

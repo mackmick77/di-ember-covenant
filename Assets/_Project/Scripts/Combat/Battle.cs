@@ -373,7 +373,7 @@ namespace EmberCovenant.Combat
                         bool crit = rng.Percent() < o.CritChance;
                         int dmg = MathUtil.RoundHalfUp(rng.Range(o.MinAmount, o.MaxAmount) * (crit ? CombatMath.CritMultiplier : 1));
                         Damage(d, dmg, crit, o.Direction, result, u);
-                        if (ab.Kind == AbilityKind.Magical && u.Mods.ChillCt > 0 && d.IsAlive)
+                        if (ab.Kind == AbilityKind.Magical && ab.ItemId == null && u.Mods.ChillCt > 0 && d.IsAlive)
                         {
                             int before = d.Ct;
                             d.Ct = Math.Max(0, d.Ct - u.Mods.ChillCt);

@@ -1,6 +1,6 @@
 # Prototype battlefields
 
-Three 12×12 maps, picked on the intro panel before a battle (the results screen has **Choose battlefield** to go back). Map data lives in `Assets/_Project/Scripts/Combat/Content/PrototypeScenarios.cs`; each map is a `Scenario` (rows of heights and terrain, hero starts, enemies, item bag and intro text). Names, layouts and enemy mixes are placeholders.
+Three 12×12 maps, picked at the Watchtower before a battle (the results screen has **Return to Lanternfall** to go back). Map data lives in `Assets/_Project/Scripts/Combat/Content/PrototypeScenarios.cs`; each map is a `Scenario` (rows of heights and terrain, hero starts, enemies, item bag and intro text). Names, layouts and enemy mixes are placeholders.
 
 ## Terrain
 

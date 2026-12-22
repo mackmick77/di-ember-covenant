@@ -26,13 +26,14 @@ namespace EmberCovenant.Combat.Content
         /// <summary>Start tile and facing per hero save id. Heroes not listed don't fight here.</summary>
         public (string heroId, GridPos start, Facing facing)[] HeroStarts;
         public (string name, string classId, GridPos start, Facing facing)[] Enemies;
+        /// <summary>Free supplies for this battle. Crafted items from town are added on top.</summary>
         public Dictionary<string, int> Bag;
 
         public BattleMap BuildMap() => BattleMap.FromRows(Heights, Terrain);
 
         /// <summary>
         /// A fresh battle here. Pass the saved party to field the heroes with their levels and
-        /// talents; without one they fight at level 1.
+        /// talents and gear, and to bring crafted items; without one they fight at level 1.
         /// </summary>
         public Battle CreateBattle(Progression.PartyProgress party = null)
         {
@@ -53,7 +54,8 @@ namespace EmberCovenant.Combat.Content
             }
             foreach (var (name, classId, start, facing) in Enemies)
                 units.Add(new BattleUnit(units.Count, name, Team.Enemies, classes[classId], start, facing));
-            return new Battle(BuildMap(), units, PrototypeContent.Abilities, Bag);
+            return new Battle(BuildMap(), units, PrototypeContent.Abilities,
+                party == null ? Bag : Crafting.BattleSupplies.PackBag(Bag, party.Town));
         }
     }
 }

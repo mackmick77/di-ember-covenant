@@ -60,7 +60,7 @@ namespace EmberCovenant.Presentation
         // ===================== results =====================
 
         public void DrawResults(float w, float h, string title, string body, BattleReport report, System.Action playAgain,
-            System.Action chooseBattlefield)
+            System.Action returnToTown)
         {
             float pw = Mathf.Min(820, w - 40), ph = Mathf.Min(h - 40, 700);
             var r = new Rect((w - pw) / 2, (h - ph) / 2, pw, ph);
@@ -69,6 +69,9 @@ namespace EmberCovenant.Presentation
             GUILayout.Label(body, _s.Text);
             var party = _ctl.Party;
             GUILayout.Label($"<color={Grey}>Progress saved. Battles fought: {party.BattlesFought}, won: {party.Victories}.</color>", _s.Small);
+            if (_ctl.LastLoot.Count > 0)
+                GUILayout.Label($"<color={GoldHex}><b>Materials found:</b></color>  " + string.Join(",  ", _ctl.LastLoot
+                    .Select(m => $"{m.amount} {PrototypeCrafting.Materials[m.material].Name}")), _s.Text);
             GUILayout.Space(6);
 
             _resultsScroll = GUILayout.BeginScrollView(_resultsScroll);
@@ -87,7 +90,7 @@ namespace EmberCovenant.Presentation
             }
             else if (GUILayout.Button("View talents", _s.BigButton, GUILayout.Height(44))) OpenTalents();
             if (GUILayout.Button($"Fight again at {_ctl.Scenario.Name}", _s.BigButton, GUILayout.Height(44))) playAgain();
-            if (GUILayout.Button("Choose battlefield", _s.BigButton, GUILayout.Height(44))) chooseBattlefield();
+            if (GUILayout.Button("Return to Lanternfall", _s.BigButton, GUILayout.Height(44))) returnToTown();
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
@@ -249,7 +252,7 @@ namespace EmberCovenant.Presentation
             GUILayout.Space(8);
 
             GUILayout.Label("Battle stats", _s.Title);
-            var baseStats = HeroFactory.BaseStats(h);
+            var baseStats = HeroFactory.GearedStats(h);
             var battle = HeroFactory.BattleStats(h);
             void Row(string n, int b, int t)
             {

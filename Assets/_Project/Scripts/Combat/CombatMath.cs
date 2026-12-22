@@ -91,6 +91,8 @@ namespace EmberCovenant.Combat
                 hit = 95 - d.Spirit * 0.5;
             }
 
+            if (ability.FlatAmount > 0) baseDamage = ability.FlatAmount;
+
             bool low = IsBelowHalf(attacker);
             double mul = 1;
             if (ability.IsMelee) mul *= 1 + HeightDamagePerLevel * MathUtil.Clamp(dh, -MaxHeightBonusLevels, MaxHeightBonusLevels);
